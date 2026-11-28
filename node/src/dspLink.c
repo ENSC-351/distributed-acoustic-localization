@@ -38,6 +38,7 @@
 #include "dsp/tdoa_relaxed.h"
 
 #include <assert.h>
+#include <math.h>
 #include <errno.h>
 #include <pthread.h>
 #include <stdatomic.h>
@@ -171,6 +172,7 @@ struct Pipeline {
 	size_t filteredFrames;
 	struct dsp_detector *detector;
 	struct dsp_tdoa_config tdoaConfig;
+	bool noiseLogged;            // printed the calibrated noise floor yet
 	struct dsp_tdoa_estimator *estimator;
 	double sampleRateHz;
 	double skewS;
@@ -250,9 +252,10 @@ static void handleWindow(struct Pipeline *p, const struct dsp_detector_window *w
 	dsp_tdoa_estimate(p->estimator, &input, &result);
 	bool relaxed = settings.acceptOutOfRange && dsp_tdoa_accept_in_range(&p->tdoaConfig, &result);
 	if (settings.verbose) {
-		fprintf(stderr, "DSP: window %u: %s, theta %.1f deg, confidence %.2f, peak/rms %.1f, lag %.2f%s\n",
+		fprintf(stderr, "DSP: window %u: %s, theta %.1f deg, confidence %.2f, peak/rms %.1f, lag %.2f, "
+		        "trigger %.0fx floor%s\n",
 		        eventId, dsp_tdoa_status_str(result.status), result.angle_deg, result.confidence,
-		        result.peak_to_rms, result.raw_lag_samples, relaxed ? " (in-range peak)" : "");
+		        result.peak_to_rms, result.raw_lag_samples, w->peak_to_floor, relaxed ? " (in-range peak)" : "");
 	}
 	if (result.status != DSP_TDOA_OK) {
 		if ((int)result.status < NUM_STATUSES) {
@@ -292,6 +295,16 @@ static void processBlock(struct Pipeline *p, const uint16_t *frames, int numFram
 		frames = p->filtered;
 	}
 	dsp_detector_push(p->detector, frames, (size_t)numFrames, block);
+	struct dsp_detector_noise noise;
+	if (!p->noiseLogged && dsp_detector_get_noise(p->detector, &noise)) {
+		// Fixed for the rest of the run: if the first second was unusually quiet or loud,
+		// restart the node (sudo systemctl restart acoustic-node) with the room as it will be
+		fprintf(stderr, "DSP: noise floor calibrated: energy %.1f (rms %.1f counts per channel), "
+		        "trigger above %.0f (%.0fx); DC %.1f / %.1f\n", noise.floor_energy,
+		        sqrt(noise.floor_energy / 2.0), settings.threshold * noise.floor_energy, settings.threshold,
+		        noise.dc_a, noise.dc_b);
+		p->noiseLogged = true;
+	}
 	struct dsp_detector_window w;
 	while (dsp_detector_next(p->detector, &w)) {
 		handleWindow(p, &w);
