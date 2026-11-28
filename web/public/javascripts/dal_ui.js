@@ -68,9 +68,6 @@ document.addEventListener('DOMContentLoaded', function() {
 	updateTimes();
 	window.setInterval(updateTimes, 1000);   // clock and "s ago" keep counting, even when paused
 
-	document.getElementById('simulate').addEventListener('click', function() {
-		sendCommandToServer('sound');
-	});
 	document.getElementById('stop').addEventListener('click', function() {
 		if (window.confirm("Stop the master program?")) {
 			sendCommandToServer('stop');
@@ -145,7 +142,6 @@ function setupServerMessageHandlers() {
 		updateTimes();
 	});
 
-	socket.on('sound-reply', clearServerTimeout);
 	socket.on('mode-reply', clearServerTimeout);
 
 	socket.on('stop-reply', function() {
@@ -216,7 +212,6 @@ function onStatus(status) {
 	isDemo = !!status.demo;
 	showMode();
 	document.getElementById('demo-note').hidden = !status.demo;
-	document.getElementById('simulate').hidden = !status.demo;
 	setText('master-uptime', formatDuration(status.uptime_ms));
 
 	nodes = status.nodes;

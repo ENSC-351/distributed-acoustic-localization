@@ -4,7 +4,6 @@
 //
 //   browser event   UDP command   reply event
 //   'status'        "status"      'status-reply' (JSON text)
-//   'sound'         "sound"       'sound-reply' (demo mode: fake a sound now)
 //   'mode', 'demo'  "mode demo"   'mode-reply'  (switch to made-up sounds)
 //   'mode', 'live'  "mode live"   'mode-reply'  (switch to the real nodes)
 //   'stop'          "stop"        'stop-reply'
@@ -38,9 +37,6 @@ function handleCommands(socket) {
 	});
 	socket.on('status', function() {
 		relayToMaster(socket, "status", "status-reply");
-	});
-	socket.on('sound', function() {
-		relayToMaster(socket, "sound", "sound-reply");
 	});
 	socket.on('mode', function(mode) {
 		relayToMaster(socket, "mode " + (mode === 'demo' ? "demo" : "live"), "mode-reply");

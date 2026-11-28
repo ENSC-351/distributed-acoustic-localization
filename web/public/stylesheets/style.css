@@ -133,8 +133,6 @@ button {
 button:hover { background: var(--surface); border-color: var(--faint); }
 button:active { transform: translateY(1px); }
 button svg { width: 14px; height: 14px; fill: currentColor; flex: none; }
-button.primary { background: var(--text); border-color: var(--text); color: var(--bg); font-weight: 600; }
-button.primary:hover { background: #2c3646; border-color: #2c3646; }
 button.paused { background: var(--text); border-color: var(--text); color: var(--bg); font-weight: 600; }
 button.quiet { color: var(--muted); border-color: var(--line); }
 button.quiet:hover { color: var(--problem); border-color: var(--problem); background: color-mix(in srgb, var(--problem) 10%, transparent); }
