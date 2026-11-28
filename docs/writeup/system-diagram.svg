@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 560" font-family="Helvetica, Arial, sans-serif" font-size="13">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#333"/>
+    </marker>
+  </defs>
+  <rect width="960" height="560" fill="#ffffff"/>
+
+  <!-- Node box -->
+  <rect x="20" y="20" width="560" height="520" rx="10" fill="#f4f7fb" stroke="#4a6fa5" stroke-width="2"/>
+  <text x="36" y="44" font-size="16" font-weight="bold" fill="#24426b">Sensor node (BeagleY-AI, one per corner; 3-4 nodes)</text>
+
+  <!-- Mics + ADC -->
+  <rect x="40" y="64" width="150" height="56" rx="6" fill="#fff" stroke="#888"/>
+  <text x="115" y="88" text-anchor="middle">2 microphones</text>
+  <text x="115" y="106" text-anchor="middle" font-size="11" fill="#555">6.5 cm apart</text>
+  <rect x="230" y="64" width="150" height="56" rx="6" fill="#fff" stroke="#888"/>
+  <text x="305" y="88" text-anchor="middle">MCP3208 ADC</text>
+  <text x="305" y="106" text-anchor="middle" font-size="11" fill="#555">12-bit, SPI</text>
+  <line x1="190" y1="92" x2="228" y2="92" stroke="#333" marker-end="url(#arr)"/>
+
+  <!-- R5 -->
+  <rect x="40" y="150" width="520" height="92" rx="8" fill="#fdf3e7" stroke="#c8873a" stroke-width="1.5"/>
+  <text x="56" y="172" font-weight="bold" fill="#8a5418">MCU Cortex-R5F core: Zephyr RTOS firmware (r5capture/)</text>
+  <text x="56" y="192" font-size="12">Hardware timer starts every frame: 20,000 frames/s per mic, interrupts off,</text>
+  <text x="56" y="209" font-size="12">hot code and data in TCM; reads both channels over MCU_SPI0 (McSPI);</text>
+  <text x="56" y="226" font-size="12">publishes 128-frame blocks + timer tick + late/error flags</text>
+  <line x1="305" y1="120" x2="305" y2="148" stroke="#333" marker-end="url(#arr)"/>
+  <text x="312" y="139" font-size="11" fill="#555">SPI 1.23 MHz</text>
+
+  <!-- Shared memory -->
+  <rect x="150" y="262" width="300" height="40" rx="6" fill="#eef7ee" stroke="#4f8f4f"/>
+  <text x="300" y="281" text-anchor="middle">Shared-memory ring @ 0xA1F00000</text>
+  <text x="300" y="296" text-anchor="middle" font-size="11" fill="#555">lock-free seqlock; writer never waits</text>
+  <line x1="300" y1="242" x2="300" y2="260" stroke="#333" marker-end="url(#arr)"/>
+
+  <!-- Linux node -->
+  <rect x="40" y="322" width="520" height="200" rx="8" fill="#ffffff" stroke="#4a6fa5" stroke-width="1.5"/>
+  <text x="56" y="344" font-weight="bold" fill="#24426b">Linux (A53), node program (node/, audio/, dsp/), systemd service</text>
+  <line x1="300" y1="302" x2="300" y2="356" stroke="#333" marker-end="url(#arr)"/>
+  <rect x="60" y="358" width="150" height="46" rx="5" fill="#f4f7fb" stroke="#888"/>
+  <text x="135" y="377" text-anchor="middle">AudioCapture</text>
+  <text x="135" y="394" text-anchor="middle" font-size="11" fill="#555">R5 ticks → wall clock</text>
+  <rect x="230" y="358" width="140" height="46" rx="5" fill="#f4f7fb" stroke="#888"/>
+  <text x="300" y="377" text-anchor="middle">Impact detector</text>
+  <text x="300" y="394" text-anchor="middle" font-size="11" fill="#555">band filter, energy trigger</text>
+  <rect x="390" y="358" width="150" height="46" rx="5" fill="#f4f7fb" stroke="#888"/>
+  <text x="465" y="377" text-anchor="middle">TDOA estimator</text>
+  <text x="465" y="394" text-anchor="middle" font-size="11" fill="#555">cross-correlation → θ</text>
+  <line x1="210" y1="381" x2="228" y2="381" stroke="#333" marker-end="url(#arr)"/>
+  <line x1="370" y1="381" x2="388" y2="381" stroke="#333" marker-end="url(#arr)"/>
+  <rect x="230" y="436" width="310" height="46" rx="5" fill="#f4f7fb" stroke="#888"/>
+  <text x="385" y="455" text-anchor="middle">Event queue → netClient (TCP)</text>
+  <text x="385" y="472" text-anchor="middle" font-size="11" fill="#555">EVENT: θ, confidence, time; HEARTBEAT</text>
+  <line x1="465" y1="404" x2="465" y2="434" stroke="#333" marker-end="url(#arr)"/>
+  <text x="60" y="506" font-size="11" fill="#555">chrony keeps the node clock within ~1.4 µs of the master</text>
+
+  <!-- Network -->
+  <line x1="540" y1="459" x2="640" y2="300" stroke="#333" stroke-width="1.5" marker-end="url(#arr)"/>
+  <text x="560" y="372" font-size="12" fill="#333" transform="rotate(-58 560 372)">Ethernet switch, 192.168.10.x</text>
+
+  <!-- Master -->
+  <rect x="610" y="20" width="330" height="390" rx="10" fill="#f7f2fb" stroke="#7a4fa5" stroke-width="2"/>
+  <text x="626" y="44" font-size="16" font-weight="bold" fill="#4b2b6b">Master (BeagleY-AI)</text>
+  <rect x="630" y="64" width="290" height="40" rx="5" fill="#fff" stroke="#888"/>
+  <text x="775" y="89" text-anchor="middle">netServer: all node connections</text>
+  <rect x="630" y="122" width="290" height="40" rx="5" fill="#fff" stroke="#888"/>
+  <text x="775" y="147" text-anchor="middle">EventBuffer → localizer thread</text>
+  <rect x="630" y="180" width="290" height="54" rx="5" fill="#fff" stroke="#888"/>
+  <text x="775" y="202" text-anchor="middle">Fusion: group reports of one sound,</text>
+  <text x="775" y="220" text-anchor="middle">least-squares intersection of bearings</text>
+  <rect x="630" y="252" width="290" height="40" rx="5" fill="#fff" stroke="#888"/>
+  <text x="775" y="277" text-anchor="middle">Dashboard state → UDP (port 12345)</text>
+  <line x1="775" y1="104" x2="775" y2="120" stroke="#333" marker-end="url(#arr)"/>
+  <line x1="775" y1="162" x2="775" y2="178" stroke="#333" marker-end="url(#arr)"/>
+  <line x1="775" y1="234" x2="775" y2="250" stroke="#333" marker-end="url(#arr)"/>
+  <rect x="630" y="310" width="290" height="80" rx="5" fill="#fff" stroke="#888"/>
+  <text x="775" y="333" text-anchor="middle">Node.js + socket.io relay (port 8088)</text>
+  <text x="775" y="353" text-anchor="middle" font-size="12">Web page: node triangle, bearing lines,</text>
+  <text x="775" y="370" text-anchor="middle" font-size="12">located impact, history, Live/Demo</text>
+  <line x1="775" y1="292" x2="775" y2="308" stroke="#333" marker-end="url(#arr)"/>
+
+  <!-- Layout sketch -->
+  <rect x="610" y="430" width="330" height="110" rx="10" fill="#ffffff" stroke="#aaa"/>
+  <text x="626" y="452" font-size="12" font-weight="bold">Layout: nodes at triangle corners, facing the centre</text>
+  <polygon points="775,465 715,530 835,530" fill="none" stroke="#7a4fa5"/>
+  <circle cx="775" cy="465" r="5" fill="#4a6fa5"/><circle cx="715" cy="530" r="5" fill="#4a6fa5"/><circle cx="835" cy="530" r="5" fill="#4a6fa5"/>
+  <circle cx="785" cy="508" r="4" fill="#d9534f"/>
+  <line x1="775" y1="465" x2="789" y2="518" stroke="#d9534f" stroke-dasharray="3,2"/>
+  <line x1="715" y1="530" x2="800" y2="500" stroke="#d9534f" stroke-dasharray="3,2"/>
+  <line x1="835" y1="530" x2="772" y2="503" stroke="#d9534f" stroke-dasharray="3,2"/>
+  <text x="860" y="510" font-size="11" fill="#d9534f">impact = where</text>
+  <text x="860" y="524" font-size="11" fill="#d9534f">bearings cross</text>
+</svg>
