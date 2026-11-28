@@ -30,3 +30,18 @@ Replaying it through the node's DSP with node 4's settings: 9 windows, 7 "direct
    still flat → ADC input or wiring.
 3. ch0 clips on every clap: lower the gain or clap further away.
 Then re-record (`record_claps.sh`) and check both channels look alike.
+
+## After a first fix attempt (`joey_133337`, same procedure)
+| | Before (131514) | After (133337) |
+|---|---|---|
+| ch1 hears every clap | no (missed 2 of 9) | yes |
+| ch1 noise in silence (std) | 1.5 | 1.4 (still no room sound; ch0 24-27) |
+| ch1 distinct values | 44 | 529 (ch0 1,326) |
+| ch1 values | bias + 1 spike | 865,516 at the bias (1990-2020), 13,580 below, ~860 at 3000+; almost nothing in between: near two-level |
+| Normalised ch0-ch1 correlation per clap | 0.19-0.38 | 0.14-0.74 |
+| Node DSP (node 4 settings, threshold 300) | 7/9 random | 8/10: A side −25, −40; B side +50, +39, +59; front +23, +12, +11 |
+
+Better (sides now right, so `DSP_SWAP_MICS=1` is correct for this wiring), but ch1 still
+behaves like an amplifier that only responds to loud sounds and then saturates. Next: swap the
+two mic modules. Fault moves to ch0 → mic B module (gain pot, AO vs DO pin, capsule); stays on
+ch1 → CH1 wiring/input. ch0 still clips on every clap.
