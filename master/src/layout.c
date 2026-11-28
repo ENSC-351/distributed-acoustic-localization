@@ -10,12 +10,13 @@
 #define SIN30 0.5f
 
 // Built-in layout: equilateral triangle, every node facing the centre.
+// IDs are the live boards: 2 = Beagle 19, 3 = Beagle NIL, 4 = Beagle 24.
 // A layout file (Layout_load) replaces it.
 static LayoutNode nodes[LAYOUT_MAX_NODES] = {
     // id  x                          y                         heading (toward centre)
-    {1,  0.0f,                        CIRCUMRADIUS_M,           -90.0f},
-    {2, -CIRCUMRADIUS_M * COS30,     -CIRCUMRADIUS_M * SIN30,    30.0f},
-    {3,  CIRCUMRADIUS_M * COS30,     -CIRCUMRADIUS_M * SIN30,   150.0f},
+    {2,  0.0f,                        CIRCUMRADIUS_M,           -90.0f},
+    {3, -CIRCUMRADIUS_M * COS30,     -CIRCUMRADIUS_M * SIN30,    30.0f},
+    {4,  CIRCUMRADIUS_M * COS30,     -CIRCUMRADIUS_M * SIN30,   150.0f},
 };
 static int nodeCount = 3;
 

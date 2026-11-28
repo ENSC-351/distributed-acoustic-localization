@@ -8,6 +8,6 @@
 #
 # Example: three nodes 2 m apart in an equilateral triangle, each facing the
 # centre (the same as the built-in layout). Measure yours and edit.
-1   0.000   1.155   -90
-2  -1.000  -0.577    30
-3   1.000  -0.577   150
+2   0.000   1.155   -90    # Beagle 19
+3  -1.000  -0.577    30    # Beagle NIL
+4   1.000  -0.577   150    # Beagle 24

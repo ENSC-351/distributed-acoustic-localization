@@ -11,7 +11,7 @@ Board network and chrony setup: `master/board-setup.md` and `node/board-setup.md
 
 Copy `master/layout.example.txt` to `layout.txt` and list every node: its ID (the one it was started with), where it sits in metres, and the way it faces.
 Mount each node with mic B on its right when looking the way it faces, or its line comes out mirrored.
-Without `--layout` the master assumes nodes 1-3 in a 2 m triangle, and reports from any other node ID are shown in the node table but not used.
+Without `--layout` the master assumes nodes 2-4 in a 2 m triangle, and reports from any other node ID are shown in the node table but not used.
 
 ## 1. Build (VM)
 
@@ -83,7 +83,7 @@ printf help   | nc -u -w1 127.0.0.1 12345
 | Clock shown (UTC-7, 24 h) | `DISPLAY_UTC_OFFSET_H` in `web/public/javascripts/dal_ui.js` |
 | Which reports count as one sound (150 ms) | `FUSION_WINDOW_MS` in `master/include/fusion.h` |
 | Demo sound period (3 s) | `DEMO_PERIOD_MS` in `master/include/demo_source.h` |
-| Quality limits (5 / 15 cm, placeholders) | `GOOD_SPREAD_M`, `FAIR_SPREAD_M` in `web/public/javascripts/dal_ui.js` |
+| Node beam colours and board names | `--node-2` to `--node-4` in `style.css`, `NODE_NAMES` in `dal_ui.js` |
 | UDP port (12345) | `UDP_PORT` in `master/include/udp.h` and `MASTER_PORT` in `web/lib/dal_server.js` |
 | Web port (8088) | `PORT_NUMBER` in `web/server.js` |
 
