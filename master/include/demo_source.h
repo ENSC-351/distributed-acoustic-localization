@@ -19,13 +19,16 @@
 #define DEMO_PERIOD_MS 3000
 
 /**
- * @brief Marks the layout nodes connected and starts the demo thread
+ * @brief Switches the page between demo data and the live nodes
+ * @details Starts or stops the demo thread, and clears the fixes so the two
+ *          sources never mix (Dashboard_setDemo()). Safe to call from any
+ *          thread; switching to the mode already in use does nothing.
  * @warning Call Dashboard_init() and Fusion_init() first
  */
-void DemoSource_init(void);
+void DemoSource_setEnabled(bool isEnabled);
 
 /**
- * @brief Stops and joins the demo thread
+ * @brief Stops and joins the demo thread if it is running
  */
 void DemoSource_cleanup(void);
 

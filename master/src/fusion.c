@@ -106,6 +106,13 @@ void Fusion_addEvent(uint16_t nodeId, float thetaDeg, float confidence, uint16_t
     pthread_mutex_unlock(&lock);
 }
 
+void Fusion_reset(void)
+{
+    pthread_mutex_lock(&lock);
+    memset(&group, 0, sizeof(group));
+    pthread_mutex_unlock(&lock);
+}
+
 /**
  * @brief Closes the group once its window has run out
  */

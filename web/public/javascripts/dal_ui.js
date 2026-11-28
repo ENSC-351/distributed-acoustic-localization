@@ -77,6 +77,8 @@ document.addEventListener('DOMContentLoaded', function() {
 		}
 	});
 	document.getElementById('pause').addEventListener('click', togglePause);
+	document.getElementById('mode-live').addEventListener('click', function() { setMode('live'); });
+	document.getElementById('mode-demo').addEventListener('click', function() { setMode('demo'); });
 	document.addEventListener('keydown', function(e) {
 		// Space toggles, unless a button or field has focus (it would click that too)
 		if (e.code === 'Space' && !/^(BUTTON|INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) {
@@ -144,6 +146,7 @@ function setupServerMessageHandlers() {
 	});
 
 	socket.on('sound-reply', clearServerTimeout);
+	socket.on('mode-reply', clearServerTimeout);
 
 	socket.on('stop-reply', function() {
 		clearServerTimeout();
@@ -151,6 +154,31 @@ function setupServerMessageHandlers() {
 	});
 
 	socket.on('master-error', errorHandler);
+}
+
+// Ask the master to switch data source. It clears the recent sounds, so
+// forget everything this page remembered about them too.
+function setMode(mode) {
+	if ((mode === 'demo') === isDemo) {
+		return;
+	}
+	if (communicationsTimeout === null) {
+		communicationsTimeout = setTimeout(errorHandler, SERVER_TIMEOUT_MS,
+			"ERROR: Unable to communicate with the HTTP server. Is the Node.js server running?");
+	}
+	socket.emit('mode', mode);
+	openSounds = {};
+	lastSoundAt = {};
+	historyKey = "";
+	mainHeat.key = "";
+	if (isPaused) {
+		togglePause();          // show the new source straight away
+	}
+}
+
+function showMode() {
+	document.getElementById('mode-live').setAttribute('aria-pressed', String(!isDemo));
+	document.getElementById('mode-demo').setAttribute('aria-pressed', String(isDemo));
 }
 
 function togglePause() {
@@ -186,7 +214,7 @@ function onStatus(status) {
 		return;
 	}
 	isDemo = !!status.demo;
-	document.getElementById('demo-badge').hidden = !status.demo;
+	showMode();
 	document.getElementById('demo-note').hidden = !status.demo;
 	document.getElementById('simulate').hidden = !status.demo;
 	setText('master-uptime', formatDuration(status.uptime_ms));
@@ -252,6 +280,17 @@ function fixNote(fix, lines) {
 function showFixPanel(fix) {
 	var rows = document.getElementById('line-rows');
 	if (!fix) {
+		// Nothing heard yet (or the data source was just switched)
+		setText('fix-title', "Last sound");
+		var emptyAge = document.getElementById('fix-age');
+		delete emptyAge.dataset.at;
+		emptyAge.textContent = "";
+		setText('fix-position', "–");
+		document.getElementById('fix-confidence').hidden = true;
+		setText('fix-reason', "Waiting for a sound.");
+		document.getElementById('fix-reason').hidden = false;
+		setText('fix-spread', "–");
+		rows.innerHTML = "";
 		return;
 	}
 	var lines = analyseLines(fix);
@@ -286,12 +325,6 @@ function showFixPanel(fix) {
 	document.getElementById('fix-reason').hidden = note === "";
 
 	setText('fix-spread', fix.position && fix.bearings.length > 2 ? cm(fix.position.rms) : "–");
-	if (isDemo && fix.bearings.length > 0) {
-		var tag = document.createElement('span');
-		tag.className = 'demo-tag';
-		tag.textContent = "random in demo";
-		conf.appendChild(tag);
-	}
 
 	rows.innerHTML = "";
 	lines.forEach(function(l) {
@@ -688,7 +721,7 @@ function drawConfidence(canvas, fix) {
 	ctx.textAlign = 'left';
 	var noteX = pad.left;
 	missing.forEach(function(n) {
-		var text = "N" + n.id + ": confidence 0";
+		var text = "N" + n.id + " 0.00";
 		ctx.fillStyle = nodeColor(n.id);
 		ctx.fillText(text, noteX, 15);
 		noteX += ctx.measureText(text).width + 16;
@@ -981,7 +1014,7 @@ function setText(id, text) {
 
 function setLinkState(isOk, text) {
 	var badge = document.getElementById('link-state');
-	badge.textContent = text || (isOk ? "live" : "no master");
+	badge.textContent = text || (isOk ? "connected" : "no master");
 	badge.className = "badge " + (isOk ? "ok" : "bad");
 }
 

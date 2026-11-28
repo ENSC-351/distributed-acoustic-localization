@@ -5,6 +5,8 @@
 //   browser event   UDP command   reply event
 //   'status'        "status"      'status-reply' (JSON text)
 //   'sound'         "sound"       'sound-reply' (demo mode: fake a sound now)
+//   'mode', 'demo'  "mode demo"   'mode-reply'  (switch to made-up sounds)
+//   'mode', 'live'  "mode live"   'mode-reply'  (switch to the real nodes)
 //   'stop'          "stop"        'stop-reply'
 //   'read-uptime'   (reads /proc/uptime)  'uptime-reply'
 //   'read-time'     (this machine's clock) 'time-reply' (ms since 1970, UTC)
@@ -39,6 +41,9 @@ function handleCommands(socket) {
 	});
 	socket.on('sound', function() {
 		relayToMaster(socket, "sound", "sound-reply");
+	});
+	socket.on('mode', function(mode) {
+		relayToMaster(socket, "mode " + (mode === 'demo' ? "demo" : "live"), "mode-reply");
 	});
 	socket.on('stop', function() {
 		console.log("Got stop command");

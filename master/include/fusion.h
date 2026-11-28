@@ -33,6 +33,12 @@ void Fusion_init(void);
 void Fusion_cleanup(void);
 
 /**
+ * @brief Drops the reports collected so far, without making a fix
+ * @details Used when switching between demo and live data.
+ */
+void Fusion_reset(void);
+
+/**
  * @brief Adds one node's direction report
  * @param nodeId must be in the layout (others are counted in the node table only)
  * @param thetaDeg as reported by the node (tdoa.h convention)
