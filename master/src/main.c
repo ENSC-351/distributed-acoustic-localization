@@ -4,7 +4,7 @@
 // Usage: master [port] [--layout <file>] [--demo]
 //   port      TCP port the nodes connect to (default PROTO_PORT)
 //   --layout  node IDs, positions and facings (master/layout.example.txt);
-//             without it, nodes 1-3 in a 2 m triangle facing the centre
+//             without it, nodes 2-4 in a 2 m triangle facing the centre
 //   --demo    also make up a fake sound every few seconds (no nodes needed)
 //
 // Data flow:

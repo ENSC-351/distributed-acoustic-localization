@@ -29,10 +29,10 @@ var HEAT_SIGMA_DEG = 5;         // angular width of a line at confidence 1
 var HEAT_MIN_CONFIDENCE = 0.3;
 var HEAT_NODE_CLEARANCE_M = 0.06;
 
-// Quality rating. PLACEHOLDERS: set these from real tap tests.
-var GOOD_SPREAD_M = 0.05;
-var FAIR_SPREAD_M = 0.15;
-var LOW_CONFIDENCE = 0.5;
+var LOW_CONFIDENCE = 0.5;        // confidences below this are highlighted
+
+// The live boards, by node ID. Beam colours are --node-<id> in style.css.
+var NODE_NAMES = {2: "Beagle 19", 3: "Beagle NIL", 4: "Beagle 24"};
 
 /* ---------- state ---------- */
 var socket = io.connect();
@@ -53,6 +53,7 @@ var pendingStatus = null;       // newest status received while paused
 var clockOffsetMs = 0;          // server clock minus this browser's clock
 var lastSoundAt = {};           // node id -> {events, at}: when it last heard a sound
 var detectedAt = {};            // fix id -> browser time (ms) the sound was detected
+var legendKey = "";             // node ids in the legend, to rebuild only on change
 
 document.addEventListener('DOMContentLoaded', function() {
 	readColors();
@@ -84,6 +85,7 @@ document.addEventListener('DOMContentLoaded', function() {
 		}
 	});
 	window.addEventListener('resize', function() { drawMap(); redrawOpenSounds(); });
+	document.getElementById('legend').addEventListener('toggle', drawMap);   // chart has no size while closed
 	if (document.fonts) {
 		document.fonts.ready.then(function() { drawMap(); redrawOpenSounds(); });   // canvas text needs the web fonts first
 	}
@@ -97,14 +99,19 @@ document.addEventListener('DOMContentLoaded', function() {
 
 function readColors() {
 	var css = getComputedStyle(document.documentElement);
-	['map-bg', 'map-grid', 'map-grid-major', 'map-label', 'map-triangle', 'node-1', 'node-2', 'node-3', 'node-4',
+	['map-bg', 'map-grid', 'map-grid-major', 'map-label', 'map-triangle', 'map-ring', 'node-other', 'node-2', 'node-3', 'node-4',
 	 'fix', 'problem', 'heat-1', 'heat-2', 'heat-low', 'heat-mid', 'heat-high'].forEach(function(name) {
 		colors[name] = css.getPropertyValue('--' + name).trim();
 	});
 }
 
+// Each live board has its own colour; any other ID gets a spare one
 function nodeColor(id) {
-	return colors['node-' + (((id - 1) % 4) + 1)];
+	return colors['node-' + id] || colors['node-other'];
+}
+
+function nodeName(id) {
+	return NODE_NAMES[id] ? "N" + id + " · " + NODE_NAMES[id] : "N" + id;
 }
 
 /* ---------- messages from the server ---------- */
@@ -190,6 +197,7 @@ function onStatus(status) {
 	fixes = status.fixes;
 
 	var latest = fixes.length > 0 ? fixes[0] : null;
+	showLegendNodes();
 	showFixPanel(latest);
 	showNodeTable();
 	showHistory();
@@ -214,33 +222,29 @@ function analyseLines(fix) {
 	});
 }
 
-// Quality label and the reason for it (rules are explained on the page)
-function rateFix(fix, lines) {
+// Average confidence of the nodes that heard the sound, or null if none did
+function meanConfidence(fix) {
+	if (fix.bearings.length === 0) {
+		return null;
+	}
+	var total = fix.bearings.reduce(function(sum, b) { return sum + b.confidence; }, 0);
+	return total / fix.bearings.length;
+}
+
+// One line under the readout when something needs saying
+function fixNote(fix, lines) {
 	if (!fix.position) {
-		return {level: 'none', label: "No fix", reason: fix.bearings.length < 2
+		return fix.bearings.length < 2
 			? "Only one node heard it. At least two lines are needed to cross."
-			: "The lines are (nearly) parallel, so they don't cross."};
+			: "The lines are (nearly) parallel, so they don't cross.";
 	}
 	var behind = lines.filter(function(l) { return l.isBehind; })
 	                  .map(function(l) { return "N" + l.bearing.node; });
 	if (behind.length > 0) {
-		return {level: 'poor', label: "Poor", reason: "The lines cross behind " + behind.join(", ") +
-			". A two-mic node can't tell front from back, so this is probably a mirror image."};
+		return "The lines cross behind " + behind.join(", ") +
+			", so this may be a front/back mirror image.";
 	}
-	if (fix.bearings.length === 2) {
-		return {level: 'fair', label: "Fair", reason:
-			"Only two lines. Two lines always cross somewhere, so nothing checks this estimate."};
-	}
-	var spread = fix.position.rms;
-	if (spread <= GOOD_SPREAD_M) {
-		return {level: 'good', label: "Good", reason: "All three lines pass within " +
-			cm(spread) + " (RMS) of the estimate."};
-	}
-	var worst = lines.reduce(function(a, b) { return (b.missM > a.missM) ? b : a; });
-	var level = (spread <= FAIR_SPREAD_M) ? 'fair' : 'poor';
-	return {level: level, label: level === 'fair' ? "Fair" : "Poor", reason:
-		"The lines disagree by " + cm(spread) + " (RMS). N" + worst.bearing.node +
-		"'s line misses the most (" + cm(worst.missM) + ")."};
+	return "";
 }
 
 /* ---------- side panels ---------- */
@@ -251,7 +255,8 @@ function showFixPanel(fix) {
 		return;
 	}
 	var lines = analyseLines(fix);
-	var rating = rateFix(fix, lines);
+	var mean = meanConfidence(fix);
+	var meanText = mean === null ? "–" : mean.toFixed(2);
 
 	setText('fix-title', "Detected at " + formatClock(detectedAt[fix.id]));
 	document.getElementById('fix-title').title = "Sound #" + fix.id;
@@ -268,19 +273,19 @@ function showFixPanel(fix) {
 	if (fix.id !== lastAnnouncedId) {
 		lastAnnouncedId = fix.id;
 		setText('announcer', "Sound at " + formatClock(detectedAt[fix.id]) + ": " + (fix.position
-			? "x " + fix.position.x.toFixed(2) + ", y " + fix.position.y.toFixed(2) + " metres, " +
-			  rating.label : rating.label));
+			? "x " + fix.position.x.toFixed(2) + ", y " + fix.position.y.toFixed(2) + " metres"
+			: "no position") + ", confidence " + meanText);
 	}
-	var badge = document.getElementById('fix-quality');
-	badge.textContent = rating.label;
-	badge.className = "quality q-" + rating.level;
-	badge.hidden = false;
-	setText('fix-reason', rating.reason);
+	var conf = document.getElementById('fix-confidence');
+	conf.hidden = false;
+	conf.innerHTML = '<span class="label">Average confidence</span> <span class="value"></span>';
+	conf.querySelector('.value').textContent = meanText;
+	conf.classList.toggle('low', mean !== null && mean < LOW_CONFIDENCE);
+	var note = fixNote(fix, lines);
+	setText('fix-reason', note);
+	document.getElementById('fix-reason').hidden = note === "";
 
 	setText('fix-spread', fix.position && fix.bearings.length > 2 ? cm(fix.position.rms) : "–");
-	var total = fix.bearings.reduce(function(sum, b) { return sum + b.confidence; }, 0);
-	var conf = document.getElementById('fix-confidence');
-	conf.textContent = fix.bearings.length > 0 ? (total / fix.bearings.length).toFixed(2) : "–";
 	if (isDemo && fix.bearings.length > 0) {
 		var tag = document.createElement('span');
 		tag.className = 'demo-tag';
@@ -328,7 +333,7 @@ function showNodeTable(list) {
 	list.forEach(function(node) {
 		var isLive = isNodeLive(node);
 		var row = document.createElement('tr');
-		addNodeCell(row, node.id);
+		addNodeCell(row, node.id, true);
 		var link = addCell(row, isLive ? "up" : "down", isLive ? 'ok' : 'bad');
 		link.title = "Last message (heartbeat) " + formatAge(node.seen_ms);
 		// Time since this node's last sound. Fixed when its event count changes,
@@ -375,7 +380,7 @@ function showHistory() {
 // One row of Recent sounds; click it to show that sound's map, confidence
 // curves and coordinates underneath
 function makeHistoryItem(fix) {
-	var rating = rateFix(fix, analyseLines(fix));
+	var mean = meanConfidence(fix);
 	var isOpen = !!openSounds[fix.id];
 	var item = document.createElement('li');
 	item.dataset.fixId = fix.id;
@@ -388,22 +393,15 @@ function makeHistoryItem(fix) {
 	row.setAttribute('aria-controls', 'sound-' + fix.id);
 
 	var what = document.createElement('span');
-	var dot = document.createElement('span');
-	dot.className = "qdot q-" + rating.level;
-	dot.title = rating.label;
-	what.appendChild(dot);
-	var label = document.createElement('span');
-	label.className = 'sr-only';
-	label.textContent = rating.label + ": ";
-	what.appendChild(label);
-	what.appendChild(document.createTextNode(formatClock(detectedAt[fix.id])));
+	what.textContent = formatClock(detectedAt[fix.id]);
 	var where = document.createElement('span');
 	where.textContent = fix.position
 		? "(" + fix.position.x.toFixed(2) + ", " + fix.position.y.toFixed(2) + ")"
 		: "no fix";
 	var count = document.createElement('span');
-	count.className = 'lines-count';
-	count.textContent = fix.bearings.length + " line" + (fix.bearings.length === 1 ? "" : "s");
+	count.className = 'conf' + (mean !== null && mean < LOW_CONFIDENCE ? ' bad' : '');
+	count.title = "Average confidence";
+	count.textContent = mean === null ? "–" : mean.toFixed(2);
 	var when = document.createElement('span');
 	when.className = 'when';
 	when.dataset.at = detectedAt[fix.id];
@@ -428,13 +426,16 @@ function makeHistoryItem(fix) {
 	} else {
 		coords.textContent = "No position: fewer than two lines crossed.";
 	}
+	var detailConf = document.createElement('p');
+	detailConf.className = 'detail-time';
+	detailConf.textContent = "Average confidence " + (mean === null ? "–" : mean.toFixed(2));
 	var map = document.createElement('canvas');
 	map.className = 'detail-map';
 	map.setAttribute('aria-label', "Map of this sound");
 	var chart = document.createElement('canvas');
 	chart.className = 'chart detail-chart';
 	chart.setAttribute('aria-label', "Confidence per node for this sound");
-	[recorded, coords, map, chart].forEach(function(el) { detail.appendChild(el); });
+	[recorded, coords, detailConf, map, chart].forEach(function(el) { detail.appendChild(el); });
 
 	row.addEventListener('click', function() {
 		var open = !openSounds[fix.id];
@@ -488,14 +489,40 @@ function addCell(row, text, className) {
 	return cell;
 }
 
-function addNodeCell(row, id) {
+function addNodeCell(row, id, withName) {
 	var cell = document.createElement('td');
+	cell.appendChild(makeSwatch(id));
+	cell.appendChild(document.createTextNode(withName ? nodeName(id) : "N" + id));
+	if (!withName && NODE_NAMES[id]) {
+		cell.title = NODE_NAMES[id];
+	}
+	row.appendChild(cell);
+}
+
+function makeSwatch(id) {
 	var swatch = document.createElement('span');
 	swatch.className = 'swatch';
 	swatch.style.background = nodeColor(id);
-	cell.appendChild(swatch);
-	cell.appendChild(document.createTextNode("N" + id));
-	row.appendChild(cell);
+	return swatch;
+}
+
+// One legend entry per node in the layout, in its beam colour
+function showLegendNodes() {
+	var key = nodes.map(function(n) { return n.id; }).join(",");
+	if (key === legendKey) {
+		return;
+	}
+	legendKey = key;
+	var list = document.getElementById('legend-nodes');
+	list.innerHTML = "";
+	nodes.forEach(function(n) {
+		var item = document.createElement('li');
+		var dot = makeSwatch(n.id);
+		dot.className = 'key key-node';
+		item.appendChild(dot);
+		item.appendChild(document.createTextNode(nodeName(n.id)));
+		list.appendChild(item);
+	});
 }
 
 function isNodeLive(node) {
@@ -584,12 +611,15 @@ function drawConfidence(canvas, fix) {
 	ctx.font = "12px " + CANVAS_FONT;
 	ctx.textAlign = 'center';
 	ctx.lineWidth = 1;
+	var labelEvery = plotW < 260 ? 60 : 30;     // small chart (legend): fewer labels
 	for (var t = -90; t <= 90; t += 30) {
 		var px = Math.round(toX(t)) + 0.5;
 		ctx.strokeStyle = colors[t === 0 ? 'map-grid-major' : 'map-grid'];
 		line(ctx, px, pad.top, px, pad.top + plotH);
-		ctx.fillStyle = colors['map-label'];
-		ctx.fillText((t > 0 ? "+" : "") + t + "°", px, h - 8);
+		if ((t + 90) % labelEvery === 0) {
+			ctx.fillStyle = colors['map-label'];
+			ctx.fillText((t > 0 ? "+" : "") + t + "°", px, h - 8);
+		}
 	}
 	ctx.strokeStyle = colors['map-grid-major'];
 	line(ctx, pad.left, pad.top + plotH + 0.5, pad.left + plotW, pad.top + plotH + 0.5);
@@ -735,7 +765,7 @@ function drawTriangle(ctx) {
 		}
 	});
 	ctx.closePath();
-	ctx.fillStyle = 'rgba(255, 255, 255, 0.025)';
+	ctx.fillStyle = 'rgba(255, 255, 255, 0.03)';
 	ctx.fill();
 	ctx.setLineDash([6, 6]);
 	ctx.strokeStyle = colors['map-triangle'];
@@ -790,13 +820,14 @@ function drawRay(ctx, node, bearingDeg, length, color) {
 // Dot at the estimate; "?" if it is behind a node (front/back mix-up)
 function drawEstimate(ctx, fix) {
 	var p = view.toCanvas(fix.position.x, fix.position.y);
+	// Red with a light ring, so it stands out from N2's red line and the heat map
 	ctx.fillStyle = colors.fix;
-	ctx.strokeStyle = colors['map-bg'];
-	ctx.lineWidth = 3;
+	ctx.strokeStyle = colors['map-ring'];
+	ctx.lineWidth = 2.5;
 	ctx.beginPath();
-	ctx.arc(p.x, p.y, 6, 0, 2 * Math.PI);
-	ctx.stroke();
+	ctx.arc(p.x, p.y, 7, 0, 2 * Math.PI);
 	ctx.fill();
+	ctx.stroke();
 	if (!fix.position.in_front) {
 		ctx.fillStyle = colors.problem;
 		ctx.font = "600 15px " + CANVAS_SANS;
@@ -816,17 +847,16 @@ function drawNode(ctx, node) {
 	ctx.lineCap = 'round';
 	line(ctx, p.x - 15 * across.x, p.y - 15 * across.y, p.x + 15 * across.x, p.y + 15 * across.y);
 
-	// Body and facing tick
-	ctx.fillStyle = colors['map-bg'];
+	// Body filled with the node's colour, and facing tick
+	ctx.fillStyle = color;
 	ctx.lineWidth = 2;
 	ctx.beginPath();
-	ctx.arc(p.x, p.y, 11, 0, 2 * Math.PI);
+	ctx.arc(p.x, p.y, 12, 0, 2 * Math.PI);
 	ctx.fill();
-	ctx.stroke();
-	line(ctx, p.x + 11 * Math.cos(heading), p.y - 11 * Math.sin(heading),
-	          p.x + 20 * Math.cos(heading), p.y - 20 * Math.sin(heading));
+	line(ctx, p.x + 12 * Math.cos(heading), p.y - 12 * Math.sin(heading),
+	          p.x + 21 * Math.cos(heading), p.y - 21 * Math.sin(heading));
 
-	ctx.fillStyle = color;
+	ctx.fillStyle = colors['map-bg'];
 	ctx.font = "600 12px " + CANVAS_SANS;
 	ctx.textAlign = "center";
 	ctx.textBaseline = "middle";
@@ -844,7 +874,6 @@ function drawHeat(ctx, fix, cache) {
 		buildHeat(fix, cache.canvas);
 	}
 	ctx.save();
-	ctx.globalCompositeOperation = 'multiply';   // light map: the colours darken the paper
 	ctx.imageSmoothingEnabled = true;
 	ctx.drawImage(cache.canvas, 0, 0, view.size, view.size);
 	ctx.restore();
