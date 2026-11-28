@@ -108,6 +108,30 @@ void Dashboard_init(bool isDemo)
     pthread_mutex_unlock(&lock);
 }
 
+void Dashboard_setDemo(bool isDemo)
+{
+    pthread_mutex_lock(&lock);
+    isDemoData = isDemo;
+    fixCount = 0;
+    fixHead = 0;
+    for (int i = 0; i < DASHBOARD_MAX_NODES; i++) {
+        nodes[i].eventCount = 0;
+        nodes[i].lastEventMs = NEVER_MS;
+        nodes[i].thetaDeg = 0.0f;
+        nodes[i].confidence = 0.0f;
+        nodes[i].flags = 0;
+    }
+    pthread_mutex_unlock(&lock);
+}
+
+bool Dashboard_isDemo(void)
+{
+    pthread_mutex_lock(&lock);
+    bool isDemo = isDemoData;
+    pthread_mutex_unlock(&lock);
+    return isDemo;
+}
+
 void Dashboard_cleanup(void)
 {
     // Nothing allocated; kept so main() reads like the other modules
@@ -249,12 +273,15 @@ bool Dashboard_toJson(char *buffer, size_t size)
         if (!node->isUsed) {
             continue;
         }
+        // Demo: every node is up and just heard from; live: the real link
+        bool isUp = isDemoData || node->isConnected;
+        int64_t seenMs = isDemoData ? 0 : ageMs(node->lastSeenMs, now);
         append(buffer, size, &used, &isTruncated,
                "%s{\"id\":%u,\"x\":%.3f,\"y\":%.3f,\"heading\":%.1f,\"connected\":%s,"
                "\"seen_ms\":%lld,\"events\":%u,\"theta\":%.2f,\"confidence\":%.2f,"
                "\"flags\":%u,\"event_ms\":%lld}",
                isFirst ? "" : ",", (unsigned)node->id, node->x, node->y, node->headingDeg,
-               node->isConnected ? "true" : "false", (long long)ageMs(node->lastSeenMs, now),
+               isUp ? "true" : "false", (long long)seenMs,
                (unsigned)node->eventCount, node->thetaDeg, node->confidence,
                (unsigned)node->flags, (long long)ageMs(node->lastEventMs, now));
         isFirst = false;

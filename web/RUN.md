@@ -44,7 +44,11 @@ cd /mnt/remote/myApps/dal-web && node server.js
 
 Open `http://192.168.7.2:8088` in a browser on the host.
 Each node shows **up** in the Nodes table once it connects; start them as in `node/board-setup.md` (`./node <ID> 192.168.10.1`).
-Add `--demo` to the master to also make up fake sounds (no nodes needed).
+The nodes are N2 = Beagle 19 (red), N3 = Beagle NIL (green), N4 = Beagle 24 (white).
+
+**Live / Demo switch** (top right of the page): *Live* shows the real nodes; *Demo* makes up a sound every 3 s so the page can be shown without the nodes.
+Switching clears Recent sounds, so the two never mix, and while on Demo the real nodes' reports are ignored (still printed by the master).
+`master --demo` starts on Demo instead of Live.
 
 ## Stopping
 
@@ -59,7 +63,7 @@ Use a separate build folder so the ARM binary in `myApps` isn't replaced:
 cd ~/ensc351/work/distributed-acoustic-localization
 cmake -S . -B build-vm && cmake --build build-vm --target master node
 ./build-vm/master/master --demo &          # or without --demo, plus replay nodes:
-#   DSP_REPLAY=replay.csv DSP_MIC_SPACING_M=0.065 ./build-vm/node/node 1 127.0.0.1
+#   DSP_REPLAY=replay.csv DSP_MIC_SPACING_M=0.065 ./build-vm/node/node 4 127.0.0.1
 cd web && npm install && node server.js   # open http://localhost:8088
 ```
 
@@ -70,6 +74,8 @@ Note: the build's copy step still puts this x86 `master` in `myApps`; rerun `cma
 ```bash
 printf status | nc -u -w1 127.0.0.1 12345   # JSON: nodes and recent fixes
 printf sound  | nc -u -w1 127.0.0.1 12345   # demo mode: fake a sound now
+printf 'mode demo' | nc -u -w1 127.0.0.1 12345   # same as the page's switch
+printf 'mode live' | nc -u -w1 127.0.0.1 12345
 printf help   | nc -u -w1 127.0.0.1 12345
 ```
 

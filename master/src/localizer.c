@@ -9,6 +9,7 @@
 
 #include "master/localizer.h"
 #include "master/eventBuffer.h"
+#include "dashboard.h"
 #include "fusion.h"
 #include <inttypes.h>
 #include <pthread.h>
@@ -94,6 +95,12 @@ static bool isThreadRunning(void)
 static void handleEntry(const EventBuffer_entry_t *pEntry)
 {
 	printEntry(pEntry);
+
+	// While the web GUI shows demo data, real reports would mix with the
+	// made-up ones, so they are only printed
+	if (Dashboard_isDemo()) {
+		return;
+	}
 
 	// Fusion groups the nodes' reports and triangulates; it has its own
 	// mutex, so no extra locking is needed

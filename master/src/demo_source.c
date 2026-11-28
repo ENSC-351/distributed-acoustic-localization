@@ -23,8 +23,9 @@
 #define MIN_CONFIDENCE 0.6
 #define DEMO_SEED 351u
 
+static pthread_mutex_t switchLock = PTHREAD_MUTEX_INITIALIZER;   // start/stop
 static pthread_t demoThread;
-static bool isInitialized = false;
+static bool isInitialized = false;   // thread running; guarded by switchLock
 static atomic_bool isRunning = false;
 static atomic_bool isTriggered = false;
 static unsigned int seed = DEMO_SEED;   // only the demo thread uses it
@@ -141,33 +142,16 @@ static void *demoThreadFn(void *arg)
             makeSound();
             waitedMs = 0;
         }
-        for (int i = 0; i < Layout_count(); i++) {
-            Dashboard_touchNode(Layout_getByIndex(i)->id);  // stand-in for heartbeats
-        }
         sleepMs(SLEEP_STEP_MS);
         waitedMs += SLEEP_STEP_MS;
     }
     return NULL;
 }
 
-void DemoSource_init(void)
-{
-    if (isInitialized) {
-        return;
-    }
-    for (int i = 0; i < Layout_count(); i++) {
-        Dashboard_setNodeConnected(Layout_getByIndex(i)->id, true);
-    }
-    atomic_store(&isRunning, true);
-    int err = pthread_create(&demoThread, NULL, demoThreadFn, NULL);
-    if (err != 0) {
-        fprintf(stderr, "Unable to create demo thread: %s\n", strerror(err));
-        exit(EXIT_FAILURE);
-    }
-    isInitialized = true;
-}
-
-void DemoSource_cleanup(void)
+/**
+ * @brief Stops and joins the demo thread. Caller holds switchLock.
+ */
+static void stopThread(void)
 {
     if (!isInitialized) {
         return;
@@ -175,6 +159,36 @@ void DemoSource_cleanup(void)
     atomic_store(&isRunning, false);
     pthread_join(demoThread, NULL);
     isInitialized = false;
+}
+
+void DemoSource_setEnabled(bool isEnabled)
+{
+    pthread_mutex_lock(&switchLock);
+    if (isEnabled != isInitialized) {
+        // Stop the fake sounds before clearing, so none land on the live page
+        stopThread();
+        Fusion_reset();
+        Dashboard_setDemo(isEnabled);
+        if (isEnabled) {
+            atomic_store(&isRunning, true);
+            int err = pthread_create(&demoThread, NULL, demoThreadFn, NULL);
+            if (err != 0) {
+                fprintf(stderr, "Unable to create demo thread: %s\n", strerror(err));
+                exit(EXIT_FAILURE);
+            }
+            isInitialized = true;
+        }
+        printf("Web GUI now showing %s data.\n", isEnabled ? "demo" : "live");
+        fflush(stdout);
+    }
+    pthread_mutex_unlock(&switchLock);
+}
+
+void DemoSource_cleanup(void)
+{
+    pthread_mutex_lock(&switchLock);
+    stopThread();
+    pthread_mutex_unlock(&switchLock);
 }
 
 bool DemoSource_trigger(void)

@@ -23,7 +23,9 @@
 #define WORD_SEPARATORS " \t\r\n"
 #define UNKNOWN_COMMAND "Unknown command.\n"
 #define STOP_REPLY "Program terminating.\n"
-#define HELP_REPLY "Commands: status, sound, help, stop\n"
+#define HELP_REPLY "Commands: status, sound, mode <demo|live>, help, stop\n"
+#define MODE_REPLY "ok"
+#define MODE_USAGE_REPLY "Usage: mode <demo|live>\n"
 #define SOUND_REPLY "ok"
 #define NOT_DEMO_REPLY "Not in demo mode.\n"
 // How often the thread wakes to check whether UDP_cleanup() wants it to end
@@ -121,6 +123,25 @@ static bool handleSoundCommand(const char *arg, const struct sockaddr_in *sender
 }
 
 /**
+ * @brief "mode demo" / "mode live": switches the page between made-up sounds
+ *        and the real nodes (clears the recent sounds)
+ */
+static bool handleModeCommand(const char *arg, const struct sockaddr_in *sender)
+{
+    char word[8] = "";
+    if (sscanf(arg, " %7s", word) == 1 && strcasecmp(word, "demo") == 0) {
+        DemoSource_setEnabled(true);
+        sendReply(MODE_REPLY, sender);
+    } else if (strcasecmp(word, "live") == 0) {
+        DemoSource_setEnabled(false);
+        sendReply(MODE_REPLY, sender);
+    } else {
+        sendReply(MODE_USAGE_REPLY, sender);
+    }
+    return true;
+}
+
+/**
  * @brief "help": replies with the list of commands
  */
 static bool handleHelpCommand(const char *arg, const struct sockaddr_in *sender)
@@ -146,6 +167,7 @@ static bool handleStopCommand(const char *arg, const struct sockaddr_in *sender)
 static const Command Commands[] = {
     {"status", handleStatusCommand},
     {"sound", handleSoundCommand},
+    {"mode", handleModeCommand},
     {"help", handleHelpCommand},
     {"stop", handleStopCommand},
 };

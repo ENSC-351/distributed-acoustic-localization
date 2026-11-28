@@ -13,12 +13,15 @@
 	<header>
 		<div class="title">
 			<h1>ENSC351 - Acoustic Localization</h1>
-			<span id="demo-badge" class="badge" hidden>Demo data</span>
 			<span id="link-state" class="badge">connecting&hellip;</span>
 			<span id="paused-badge" class="badge paused" hidden>Paused</span>
 		</div>
 		<div class="controls">
 			<span id="clock" class="clock" aria-label="Current time">&ndash;</span>
+			<div class="mode-switch" role="group" aria-label="Data source">
+				<button type="button" id="mode-live" aria-pressed="false" title="Sounds from the three nodes">Live</button>
+				<button type="button" id="mode-demo" aria-pressed="false" title="Made-up sounds, no nodes needed">Demo</button>
+			</div>
 			<button type="button" id="pause" aria-pressed="false" title="Freeze the map (Space)"></button>
 			<button type="button" id="simulate" class="primary" hidden>Simulate sound</button>
 		</div>
@@ -50,53 +53,6 @@
 					<p id="demo-note" class="demo-note" hidden>
 						<strong>Demo data:</strong> made-up sounds, random confidence.
 					</p>
-
-					<details class="terms-box">
-						<summary>How to read this</summary>
-						<dl class="terms">
-							<dt>Node and its line</dt>
-							<dd>Each node has two microphones a few centimetres apart. A sound reaches one
-								mic slightly before the other, and that time difference gives the angle the
-								sound came from. The coloured line is drawn from the node along that angle.</dd>
-
-							<dt>&theta; (theta)</dt>
-							<dd>The angle the node reports, relative to the way it faces (the tick on the
-								node). 0&deg; is straight ahead; positive turns toward mic&nbsp;B, which is
-								clockwise on this map. It covers &minus;90&deg; to +90&deg; only: a two-mic
-								node can't tell front from back, so every node faces into the triangle.</dd>
-
-							<dt>Bearing</dt>
-							<dd>The same direction on the map: the node's facing minus &theta;, in degrees
-								counter-clockwise from the +x axis.</dd>
-
-							<dt>Estimate</dt>
-							<dd>The point closest to all the lines at once (least squares). Lines from more
-								confident nodes pull harder. It needs at least two lines. A <strong>?</strong>
-								next to it means the lines cross behind a node (probably a front/back mirror).</dd>
-
-							<dt>Miss and spread</dt>
-							<dd>Miss is how far each line passes from the estimate; spread is the typical
-								miss over all lines. With only two lines the spread is always zero.</dd>
-
-							<dt>Confidence curves</dt>
-							<dd>Each curve is centred on the angle (&theta;) the node heard. Taller and
-								narrower means more confident.</dd>
-
-							<dt>Demo data</dt>
-							<dd>With <code>--demo</code> the master makes up sounds at random spots with
-								about &plusmn;3&deg; of noise on each angle. The triangulation is real; the
-								confidence values are random (0.6&ndash;1.0).</dd>
-
-							<dt>Confidence</dt>
-							<dd>A number from 0 to 1 that each node's detector sends with its angle: how
-								sure it is that it heard a real sound clearly. It weights each line. The
-								confidence shown for a sound is the average over the nodes that heard it.</dd>
-
-							<dt>Heat map</dt>
-							<dd>Red where the lines agree most, fading through orange to yellow. It is
-								relative: the best spot is always red, even for a bad fix.</dd>
-						</dl>
-					</details>
 				</details>
 			</section>
 		</div>
