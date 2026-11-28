@@ -21,6 +21,8 @@
 //   DSP_HOLDOFF_MS     ignore triggers this long after one (300)
 //   DSP_PRE_MS / DSP_POST_MS   window before / after the trigger (2 / 5)
 //   DSP_MIN_PTR        estimator's minimum peak-to-RMS (3)
+//   DSP_OUT_OF_RANGE   refuse (default) or accept: when the strongest correlation lies outside
+//                      the physical range, use the best in-range peak (lower confidence)
 //
 // Directions the estimator refuses (too weak, out of range, ...) are not sent;
 // they are counted and printed in the periodic summary. event_id counts every
@@ -33,6 +35,7 @@
 #include "dsp/detector.h"
 #include "dsp/highpass.h"
 #include "dsp/tdoa.h"
+#include "dsp/tdoa_relaxed.h"
 
 #include <assert.h>
 #include <errno.h>
@@ -67,6 +70,7 @@ struct Settings {
 	double preMs;
 	double postMs;
 	double minPeakToRms;
+	bool acceptOutOfRange;
 };
 
 // Event queue (DSP thread pushes, networking thread pops)
@@ -135,6 +139,8 @@ static void readSettings(void)
 	settings.preMs = envDouble("DSP_PRE_MS", 2.0);
 	settings.postMs = envDouble("DSP_POST_MS", 5.0);
 	settings.minPeakToRms = envDouble("DSP_MIN_PTR", 3.0);
+	const char *oor = getenv("DSP_OUT_OF_RANGE");
+	settings.acceptOutOfRange = (oor != NULL && strcmp(oor, "accept") == 0);
 	if (getenv("DSP_MIC_SPACING_M") == NULL) {
 		fprintf(stderr, "DSP: DSP_MIC_SPACING_M not set, assuming %.2f m\n", settings.spacingM);
 	}
@@ -164,6 +170,7 @@ struct Pipeline {
 	uint16_t *filtered;          // high-passed copy of the current block
 	size_t filteredFrames;
 	struct dsp_detector *detector;
+	struct dsp_tdoa_config tdoaConfig;
 	struct dsp_tdoa_estimator *estimator;
 	double sampleRateHz;
 	double skewS;
@@ -193,6 +200,7 @@ static bool pipelineCreate(struct Pipeline *p, double sampleRateHz, double skewS
 	p->detector = dsp_detector_create(&dcfg);
 	size_t windowLen = (size_t)((dcfg.pre_ms + dcfg.post_ms) * 1e-3 * sampleRateHz) + 2;
 	p->estimator = dsp_tdoa_create(&tcfg, windowLen);
+	p->tdoaConfig = tcfg;
 	p->sampleRateHz = sampleRateHz;
 	p->skewS = skewS;
 	if (p->detector == NULL || p->estimator == NULL) {
@@ -210,8 +218,9 @@ static bool pipelineCreate(struct Pipeline *p, double sampleRateHz, double skewS
 	        settings.spacingM, skewS * 1e6, settings.method == DSP_TDOA_GCC_PHAT ? "GCC-PHAT" : "xcorr",
 	        settings.swapMics ? ", mics swapped" : "");
 	fprintf(stderr, "DSP: high-pass %.0f Hz, trigger %.0fx floor, holdoff %.0f ms, window %.1f+%.1f ms, "
-	                "min peak/rms %.1f\n", p->useHighpass ? settings.highpassHz : 0.0, settings.threshold,
-	        settings.holdoffMs, settings.preMs, settings.postMs, settings.minPeakToRms);
+	                "min peak/rms %.1f, out-of-range peaks: %s\n", p->useHighpass ? settings.highpassHz : 0.0, settings.threshold,
+	        settings.holdoffMs, settings.preMs, settings.postMs, settings.minPeakToRms,
+	        settings.acceptOutOfRange ? "accept" : "refuse");
 	return true;
 }
 
@@ -239,10 +248,11 @@ static void handleWindow(struct Pipeline *p, const struct dsp_detector_window *w
 	struct dsp_tdoa_input input = dsp_detector_tdoa_input(w);
 	struct dsp_tdoa_result result;
 	dsp_tdoa_estimate(p->estimator, &input, &result);
+	bool relaxed = settings.acceptOutOfRange && dsp_tdoa_accept_in_range(&p->tdoaConfig, &result);
 	if (settings.verbose) {
-		fprintf(stderr, "DSP: window %u: %s, theta %.1f deg, confidence %.2f, peak/rms %.1f, lag %.2f\n",
+		fprintf(stderr, "DSP: window %u: %s, theta %.1f deg, confidence %.2f, peak/rms %.1f, lag %.2f%s\n",
 		        eventId, dsp_tdoa_status_str(result.status), result.angle_deg, result.confidence,
-		        result.peak_to_rms, result.raw_lag_samples);
+		        result.peak_to_rms, result.raw_lag_samples, relaxed ? " (in-range peak)" : "");
 	}
 	if (result.status != DSP_TDOA_OK) {
 		if ((int)result.status < NUM_STATUSES) {
