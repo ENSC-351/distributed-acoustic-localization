@@ -26,6 +26,9 @@ retries every second.
 | `DSP_SWAP_MICS` | 0 | 1 = mic A is ADC channel 1. Use if theta comes out with the wrong sign |
 | `DSP_METHOD` | xcorr | `xcorr` or `phat` (GCC-PHAT) |
 | `DSP_BACKEND` | auto | `auto`, `r5` or `linux` |
+| `DSP_LOWPASS_HZ` | 8000 | Low-pass after the 500 Hz high-pass (a band-pass); 0 = off. Cuts out-of-band noise on a noisy channel |
+| `DSP_NORMALIZE` | 1 | Trigger energy of each channel divided by its own noise power, so one noisy channel can't dominate; 0 = off |
+| `DSP_FLOOR_ADAPT_S` | 10 | Rolling noise floor: seconds to follow a 2x change in the room (median trackers, impacts barely move it); 0 = fixed after the first second |
 | `DSP_OUT_OF_RANGE` | refuse | `accept`: when the strongest correlation is outside the physical lag range, use the best in-range peak (flagged ambiguous, lower confidence). Tested 2026-11-28: no change on claps; on table taps it added 5 directions that were wrong, so keep `refuse` unless you know the signal is clean |
 | `DSP_REPLAY` | | Play a recording (`a,b` per line, ADC counts) instead of the mics, looped in real time |
 | `DSP_REPLAY_FS` | 20000 | Sample rate of the replay file |

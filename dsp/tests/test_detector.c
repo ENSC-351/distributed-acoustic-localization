@@ -247,7 +247,7 @@ static void test_config(void)
 static void test_matches_reference(void)
 {
     const size_t blocks[] = {1, 7, 64, 128, 1000, 100000};
-    struct dsp_detector_noise noise = {2048.0, 2048.0, 0.0};
+    struct dsp_detector_noise noise = {2048.0, 2048.0, 0.0, 0.0, 0.0};
     int records = 0;
     for (unsigned long seed = 1; seed <= 12; seed++) {
         struct record r = make_quiet(30000, 2048.0, 2048.0, 4.0, seed);
@@ -336,7 +336,7 @@ static void test_calibration(void)
 static void test_gaps(void)
 {
     struct dsp_detector_config cfg = base_config();
-    struct dsp_detector_noise noise = {2048.0, 2048.0, 2.0 * 16.0 / 3.0};
+    struct dsp_detector_noise noise = {2048.0, 2048.0, 2.0 * 16.0 / 3.0, 0.0, 0.0};
     struct record r = make_quiet(4096, 2048.0, 2048.0, 4.0, 3);
     add_burst(&r, 1000, 0, 800.0, 7);   // trigger near 1000; window 900..1300
 
@@ -392,7 +392,7 @@ static void test_gaps(void)
 static void test_clipping_and_uint16(void)
 {
     struct dsp_detector_config cfg = base_config();
-    struct dsp_detector_noise noise = {2048.0, 2048.0, 2.0 * 16.0 / 3.0};
+    struct dsp_detector_noise noise = {2048.0, 2048.0, 2.0 * 16.0 / 3.0, 0.0, 0.0};
     struct record r = make_quiet(4096, 2048.0, 2048.0, 4.0, 8);
     add_burst(&r, 1000, 0, 1500.0, 9);
     r.frames[2 * 1010] = 4095.0f;   // channel A hits the top
@@ -430,7 +430,7 @@ static void test_clipping_and_uint16(void)
 static void test_drop_oldest(void)
 {
     struct dsp_detector_config cfg = base_config();
-    struct dsp_detector_noise noise = {2048.0, 2048.0, 2.0 * 16.0 / 3.0};
+    struct dsp_detector_noise noise = {2048.0, 2048.0, 2.0 * 16.0 / 3.0, 0.0, 0.0};
     struct record r = make_quiet(60000, 2048.0, 2048.0, 4.0, 10);
     for (int k = 0; k < 12; k++) {
         add_burst(&r, 1000 + (size_t)k * 4000, 0, 800.0, 40 + (unsigned long)k);
@@ -457,7 +457,7 @@ static void test_into_estimator(void)
     tcfg.sample_rate_hz = FS;
     tcfg.mic_spacing_m = spacing;
     struct dsp_detector_config cfg = base_config();
-    struct dsp_detector_noise noise = {2048.0, 2048.0, 2.0 * 16.0 / 3.0};
+    struct dsp_detector_noise noise = {2048.0, 2048.0, 2.0 * 16.0 / 3.0, 0.0, 0.0};
 
     const int delays[] = {-10, -4, 0, 3, 9};
     for (size_t k = 0; k < sizeof(delays) / sizeof(delays[0]); k++) {
@@ -490,7 +490,7 @@ static void test_into_estimator(void)
 static void test_emitted_on_last_sample(void)
 {
     struct dsp_detector_config cfg = base_config();
-    struct dsp_detector_noise noise = {2048.0, 2048.0, 2.0 * 16.0 / 3.0};
+    struct dsp_detector_noise noise = {2048.0, 2048.0, 2.0 * 16.0 / 3.0, 0.0, 0.0};
     struct record r = make_quiet(4096, 2048.0, 2048.0, 4.0, 12);
     add_burst(&r, 1000, 0, 800.0, 13);
     struct dsp_detector_block blk = {0, PERIOD_NS, false, false};
@@ -552,6 +552,159 @@ static void test_highpass(void)
     CHECK(fabs(g3k - 1.0) < 0.05, "3 kHz gain %.3f", g3k);
 }
 
+// Quiet frames with a different noise level on each channel
+static struct record make_quiet2(size_t n, double noise_a, double noise_b, unsigned long seed)
+{
+    struct record r = {n, malloc(2 * n * sizeof(float))};
+    rng_state = seed;
+    for (size_t i = 0; i < n; i++) {
+        r.frames[2 * i] = (float)(2048.0 + noise_a * urand());
+        r.frames[2 * i + 1] = (float)(2048.0 + noise_b * urand());
+    }
+    return r;
+}
+
+static size_t count_windows(struct dsp_detector *det, const struct record *r, size_t from, size_t to,
+                            uint64_t *first_start)
+{
+    size_t count = 0;
+    struct dsp_detector_block blk = {0, PERIOD_NS, false, false};
+    for (size_t f = from; f < to; f += 128) {
+        size_t nf = (to - f < 128) ? to - f : 128;
+        dsp_detector_push_float(det, r->frames + 2 * f, nf, &blk);
+        struct dsp_detector_window w;
+        while (dsp_detector_next(det, &w)) {
+            if (count == 0 && first_start) {
+                *first_start = w.start_frame;
+            }
+            count++;
+        }
+    }
+    return count;
+}
+
+// A noisy channel A (30x the noise of B) must not hide an impact that is clear on B
+static void test_normalize_channels(void)
+{
+    for (int norm = 0; norm <= 1; norm++) {
+        struct dsp_detector_config cfg = base_config();
+        cfg.threshold_ratio = 30.0;
+        cfg.normalize_channels = norm;
+        struct record r = make_quiet2(60000, 60.0, 2.0, 70);
+        // Impact of the same size on both channels: ~5x A's noise, ~150x B's
+        add_burst(&r, 40000, 0, 150.0, 71);
+        struct dsp_detector *det = dsp_detector_create(&cfg);
+        uint64_t start = 0;
+        size_t n = count_windows(det, &r, 0, r.n, &start);
+        struct dsp_detector_noise noise;
+        dsp_detector_get_noise(det, &noise);
+        if (norm) {
+            CHECK(n == 1 && labs((long)start + 100 - 40000) < 60, "normalized: impact found (%zu windows, start %llu)", n,
+                  (unsigned long long)start);
+            CHECK(noise.var_a > 100.0 * noise.var_b, "variances measured: %.1f vs %.1f", noise.var_a, noise.var_b);
+        } else {
+            CHECK(n == 0, "not normalized: the noisy channel hides the impact (%zu windows)", n);
+        }
+        dsp_detector_destroy(det);
+        free(r.frames);
+    }
+}
+
+// The room gets 4x noisier (16x energy) after calibration: a fixed floor
+// triggers on the noise; an adaptive one stops after a few seconds and still
+// detects a real impact
+static void test_adaptive_floor(void)
+{
+    const size_t quiet = 30000, total = 30000 + 20 * 20000;
+    for (int adapt = 0; adapt <= 1; adapt++) {
+        struct dsp_detector_config cfg = base_config();
+        cfg.adapt_time_s = adapt ? 2.0 : 0.0;
+        struct record r = make_quiet2(total, 2.0, 2.0, 80);
+        rng_state = 81;
+        for (size_t i = quiet; i < total; i++) {   // louder noise after calibration
+            r.frames[2 * i] = (float)(2048.0 + 8.0 * urand());
+            r.frames[2 * i + 1] = (float)(2048.0 + 8.0 * urand());
+        }
+        size_t impact = total - 3 * 20000;
+        add_burst(&r, impact, 0, 2000.0, 82);
+        struct dsp_detector *det = dsp_detector_create(&cfg);
+        cfg.threshold_ratio = 12.0;
+        size_t early = count_windows(det, &r, 0, quiet + 10 * 20000, NULL);
+        uint64_t start = 0;
+        size_t late = count_windows(det, &r, quiet + 10 * 20000, total, &start);
+        struct dsp_detector_noise noise;
+        dsp_detector_get_noise(det, &noise);
+        if (adapt) {
+            CHECK(late == 1 && labs((long)start + 100 - (long)impact) < 60,
+                  "adaptive: only the impact in the last 10 s (%zu windows)", late);
+            CHECK(noise.floor_energy > 8.0 * (2.0 * 4.0 / 3.0), "floor followed the room (%.1f)", noise.floor_energy);
+        } else {
+            CHECK(late > 5, "fixed floor: triggers on the louder noise (%zu windows)", late);
+        }
+        (void)early;
+        dsp_detector_destroy(det);
+        free(r.frames);
+    }
+}
+
+// The floor must not climb because of impacts: many impacts, steady noise
+static void test_adaptive_ignores_impacts(void)
+{
+    struct dsp_detector_config cfg = base_config();
+    cfg.adapt_time_s = 2.0;
+    struct record r = make_quiet2(30 * 20000, 3.0, 3.0, 90);
+    for (int k = 0; k < 40; k++) {
+        add_burst(&r, 30000 + (size_t)k * 14000, 0, 800.0, 91 + (unsigned long)k);
+    }
+    struct dsp_detector *det = dsp_detector_create(&cfg);
+    count_windows(det, &r, 0, 30000, NULL);
+    struct dsp_detector_noise before, now;
+    dsp_detector_get_noise(det, &before);
+    // Watch the floor after every block, not just at the end
+    size_t n = 0;
+    double highest = before.floor_energy;
+    for (size_t f = 30000; f < r.n; f += 128) {
+        n += count_windows(det, &r, f, (f + 128 < r.n) ? f + 128 : r.n, NULL);
+        dsp_detector_get_noise(det, &now);
+        highest = now.floor_energy > highest ? now.floor_energy : highest;
+    }
+    CHECK(n == 40, "all 40 impacts detected (%zu)", n);
+    CHECK(highest < 1.5 * before.floor_energy, "floor never pulled up by impacts: %.2f -> max %.2f",
+          before.floor_energy, highest);
+    dsp_detector_destroy(det);
+    free(r.frames);
+}
+
+// Band-pass: high-pass + low-pass
+static void test_lowpass(void)
+{
+    struct dsp_highpass hp;
+    CHECK(dsp_highpass_init(&hp, 500.0, FS, 2) && !dsp_highpass_set_lowpass(&hp, 400.0, FS, 500.0),
+          "low-pass below the high-pass rejected");
+    enum { N = 20000 };
+    static uint16_t buf[2 * N];
+    double gains[3];
+    const double freqs[3] = {2000.0, 5000.0, 9000.0};
+    for (int k = 0; k < 3; k++) {
+        dsp_highpass_init(&hp, 500.0, FS, 2);
+        dsp_highpass_set_lowpass(&hp, 5000.0, FS, 500.0);
+        for (int i = 0; i < N; i++) {
+            buf[2 * i] = buf[2 * i + 1] =
+                (uint16_t)lround(2048.0 + 500.0 * sin(2.0 * 3.14159265358979323846 * freqs[k] * i / FS));
+        }
+        dsp_highpass_process(&hp, buf, buf, N);
+        double peak = 0.0;
+        for (int i = N / 2; i < N; i++) {
+            double d = fabs((double)buf[2 * i] - 2048.0);
+            peak = d > peak ? d : peak;
+        }
+        gains[k] = peak / 500.0;
+    }
+    CHECK(gains[0] > 0.9, "2 kHz passes (%.2f)", gains[0]);
+    CHECK(fabs(gains[1] - 0.707) < 0.08, "-3 dB at 5 kHz (%.2f)", gains[1]);
+    CHECK(gains[2] < 0.25, "9 kHz attenuated (%.2f)", gains[2]);
+}
+
 int main(void)
 {
     test_config();
@@ -563,6 +716,10 @@ int main(void)
     test_emitted_on_last_sample();
     test_into_estimator();
     test_highpass();
+    test_normalize_channels();
+    test_adaptive_floor();
+    test_adaptive_ignores_impacts();
+    test_lowpass();
     printf("test_detector: %d checks, %d failed\n", checks, failures);
     return failures;
 }

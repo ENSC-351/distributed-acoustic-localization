@@ -9,6 +9,8 @@
 //     threshold=12 smooth_ms=0.5 pre_ms=5 post_ms=15 holdoff_ms=50 rearm=0.5 calib_ms=1000
 //     min_ptr=7 (estimator min peak-to-RMS) min_rms=0
 //     oor=refuse|accept (strongest peak outside the physical range: refuse, or use the best in-range peak)
+//     norm=0|1 (per-channel normalised trigger)  adapt_s=0 (rolling noise floor; 0 = fixed)
+//     lp=0 (low-pass cut-off Hz after the high-pass; 0 = off)
 //     hp=0 (high-pass cut-off Hz before everything; 0 = off)
 //     quiet_s=0  (report windows that start before this time as false triggers)
 // Output: one line per window (time s, status, theta, confidence, peak/rms,
@@ -101,6 +103,8 @@ int main(int argc, char **argv)
     d.holdoff_ms = arg(argc, argv, "holdoff_ms", d.holdoff_ms);
     d.rearm_ratio = arg(argc, argv, "rearm", d.rearm_ratio);
     d.calibrate_ms = arg(argc, argv, "calib_ms", d.calibrate_ms);
+    d.normalize_channels = arg(argc, argv, "norm", 0.0) != 0.0;
+    d.adapt_time_s = arg(argc, argv, "adapt_s", 0.0);
 
     struct dsp_tdoa_config t;
     dsp_tdoa_default_config(&t);
@@ -115,6 +119,11 @@ int main(int argc, char **argv)
     bool accept_oor = strcmp(sarg(argc, argv, "oor", "refuse"), "accept") == 0;
     struct dsp_highpass hp;
     bool use_hp = hp_hz > 0.0 && dsp_highpass_init(&hp, hp_hz, fs, 2);
+    double lp_hz = arg(argc, argv, "lp", 0.0);
+    if (use_hp && lp_hz > 0.0 && !dsp_highpass_set_lowpass(&hp, lp_hz, fs, hp_hz)) {
+        fprintf(stderr, "invalid lp=%g\n", lp_hz);
+        return 1;
+    }
     if (use_hp) {
         dsp_highpass_process(&hp, frames, frames, n);
     }

@@ -21,6 +21,10 @@
 //   DSP_HOLDOFF_MS     ignore triggers this long after one (300)
 //   DSP_PRE_MS / DSP_POST_MS   window before / after the trigger (2 / 5)
 //   DSP_MIN_PTR        estimator's minimum peak-to-RMS (3)
+//   DSP_LOWPASS_HZ     low-pass after the high-pass, making a band-pass (8000; 0 = off)
+//   DSP_NORMALIZE      1 = each channel's trigger energy divided by its own noise power (1)
+//   DSP_FLOOR_ADAPT_S  rolling noise floor: time to follow a 2x change, seconds (10; 0 = fixed
+//                      after the first second)
 //   DSP_OUT_OF_RANGE   refuse (default) or accept: when the strongest correlation lies outside
 //                      the physical range, use the best in-range peak (lower confidence)
 //
@@ -66,6 +70,9 @@ struct Settings {
 	double replayFs;
 	bool verbose;
 	double highpassHz;
+	double lowpassHz;
+	bool normalize;
+	double floorAdaptS;
 	double threshold;
 	double holdoffMs;
 	double preMs;
@@ -94,6 +101,8 @@ static uint64_t windowsInvalid = 0;
 static uint64_t estimatesOk = 0;
 static uint64_t refusals[NUM_STATUSES];
 static uint32_t nextEventId = 0;
+static struct dsp_detector_noise currentNoise;   // latest noise model, for the summary
+static bool currentNoiseValid = false;
 
 // ------------------------------------------------------------ settings
 
@@ -135,6 +144,9 @@ static void readSettings(void)
 	settings.replayFs = envDouble("DSP_REPLAY_FS", DEFAULT_REPLAY_FS);
 	settings.verbose = envFlag("DSP_VERBOSE");
 	settings.highpassHz = envDouble("DSP_HIGHPASS_HZ", 500.0);
+	settings.lowpassHz = envDouble("DSP_LOWPASS_HZ", 8000.0);
+	settings.normalize = envDouble("DSP_NORMALIZE", 1.0) != 0.0;
+	settings.floorAdaptS = envDouble("DSP_FLOOR_ADAPT_S", 10.0);
 	settings.threshold = envDouble("DSP_THRESHOLD", 300.0);
 	settings.holdoffMs = envDouble("DSP_HOLDOFF_MS", 300.0);
 	settings.preMs = envDouble("DSP_PRE_MS", 2.0);
@@ -189,7 +201,9 @@ static bool pipelineCreate(struct Pipeline *p, double sampleRateHz, double skewS
 	dcfg.holdoff_ms = settings.holdoffMs;
 	dcfg.pre_ms = settings.preMs;
 	dcfg.post_ms = settings.postMs;
-	dcfg.check_clipping = settings.highpassHz <= 0.0;   // filtered samples can't show ADC clipping
+	dcfg.check_clipping = settings.highpassHz <= 0.0;
+	dcfg.normalize_channels = settings.normalize;
+	dcfg.adapt_time_s = settings.floorAdaptS > 0.0 ? settings.floorAdaptS : 0.0;   // filtered samples can't show ADC clipping
 
 	struct dsp_tdoa_config tcfg;
 	dsp_tdoa_default_config(&tcfg);
@@ -214,11 +228,16 @@ static bool pipelineCreate(struct Pipeline *p, double sampleRateHz, double skewS
 	}
 	p->useHighpass = settings.highpassHz > 0.0 && dsp_highpass_init(&p->highpass, settings.highpassHz,
 	                                                                  sampleRateHz, MIC_COUNT);
+	bool useLowpass = p->useHighpass && settings.lowpassHz > 0.0 &&
+	                  dsp_highpass_set_lowpass(&p->highpass, settings.lowpassHz, sampleRateHz, settings.highpassHz);
 	p->filtered = NULL;
 	p->filteredFrames = 0;
 	fprintf(stderr, "DSP: %.1f frames/s, spacing %.3f m, skew %.2f us, %s%s\n", sampleRateHz,
 	        settings.spacingM, skewS * 1e6, settings.method == DSP_TDOA_GCC_PHAT ? "GCC-PHAT" : "xcorr",
 	        settings.swapMics ? ", mics swapped" : "");
+	fprintf(stderr, "DSP: band %.0f-%.0f Hz, trigger normalized per channel: %s, floor adapts over %.0f s\n",
+	        p->useHighpass ? settings.highpassHz : 0.0, useLowpass ? settings.lowpassHz : 0.0,
+	        settings.normalize ? "yes" : "no", settings.floorAdaptS);
 	fprintf(stderr, "DSP: high-pass %.0f Hz, trigger %.0fx floor, holdoff %.0f ms, window %.1f+%.1f ms, "
 	                "min peak/rms %.1f, out-of-range peaks: %s\n", p->useHighpass ? settings.highpassHz : 0.0, settings.threshold,
 	        settings.holdoffMs, settings.preMs, settings.postMs, settings.minPeakToRms,
@@ -296,6 +315,7 @@ static void processBlock(struct Pipeline *p, const uint16_t *frames, int numFram
 	}
 	dsp_detector_push(p->detector, frames, (size_t)numFrames, block);
 	struct dsp_detector_noise noise;
+	currentNoiseValid = dsp_detector_get_noise(p->detector, &currentNoise);
 	if (!p->noiseLogged && dsp_detector_get_noise(p->detector, &noise)) {
 		// Fixed for the rest of the run: if the first second was unusually quiet or loud,
 		// restart the node (sudo systemctl restart acoustic-node) with the room as it will be
@@ -326,6 +346,10 @@ static void printSummary(void)
 		}
 	}
 	fprintf(stderr, "%s dropped %u\n", any ? "" : " none;", DspLink_getDropCount());
+	if (currentNoiseValid) {
+		fprintf(stderr, "DSP: noise now: floor energy %.1f, channel rms %.1f / %.1f counts\n", currentNoise.floor_energy,
+		        sqrt(currentNoise.var_a), sqrt(currentNoise.var_b));
+	}
 }
 
 static void maybePrintSummary(long long *lastMs)
