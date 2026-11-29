@@ -112,6 +112,13 @@ h1 { font-size: 26px; font-weight: 600; letter-spacing: -0.01em; margin: 0; }
 .mode-switch button:hover { background: var(--bg); color: var(--text); border: none; }
 .mode-switch button[aria-pressed="true"] { background: var(--text); color: var(--bg); font-weight: 600; }
 .mode-switch #mode-live[aria-pressed="true"] { background: var(--ok); }
+.beam-menu { position: relative; }
+.beam-menu summary { min-height: 36px; padding: 4px 14px; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--surface); cursor: pointer; display: inline-flex; align-items: center; }
+.beam-options { position: absolute; top: calc(100% + 4px); right: 0; z-index: 10; display: flex; flex-direction: column; gap: 3px; padding: 4px; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--surface); min-width: 90px; }
+.beam-options button { min-height: 34px; gap: 8px; justify-content: flex-start; }
+.beam-options button[aria-pressed="false"] { color: var(--muted); text-decoration: line-through; }
+.beam-options button[aria-pressed="false"] .swatch { opacity: 0.25; }
+.beam-options .swatch { margin-right: 0; }
 .badge.paused { color: var(--bg); background: var(--text); border-color: var(--text); font-weight: 600; }
 .badge.paused::before { display: none; }
 

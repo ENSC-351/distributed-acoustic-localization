@@ -22,6 +22,14 @@
 				<button type="button" id="mode-live" aria-pressed="false" title="Sounds from the three nodes">Live</button>
 				<button type="button" id="mode-demo" aria-pressed="false" title="Made-up sounds, no nodes needed">Demo</button>
 			</div>
+			<details id="beam-menu" class="beam-menu">
+				<summary title="Choose which nodes' direction lines are drawn on the map (display only)">Node Toggle</summary>
+				<div class="beam-options" role="group" aria-label="Direction lines shown">
+					<button type="button" data-node="2" aria-pressed="true"><span class="swatch"></span>N2</button>
+					<button type="button" data-node="3" aria-pressed="true"><span class="swatch"></span>N3</button>
+					<button type="button" data-node="4" aria-pressed="true"><span class="swatch"></span>N4</button>
+				</div>
+			</details>
 			<button type="button" id="pause" aria-pressed="false" title="Freeze the map (Space)"></button>
 		</div>
 	</header>

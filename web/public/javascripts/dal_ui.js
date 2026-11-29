@@ -40,7 +40,8 @@ var communicationsTimeout = null;
 
 var nodes = [];                 // latest node list from the master
 var nodesById = {};
-var fixes = [];                 // newest first
+var rawFixes = [];              // newest first, as the master sent them
+var fixes = [];                 // rawFixes with the hidden nodes taken out (see visibleFix)
 var view = null;                // metres <-> pixels
 var mainHeat = {canvas: document.createElement('canvas'), key: ""};   // heat image for the main map
 var openSounds = {};            // fix id -> {heat} for rows opened in Recent sounds
@@ -54,6 +55,7 @@ var clockOffsetMs = 0;          // server clock minus this browser's clock
 var lastSoundAt = {};           // node id -> {events, at}: when it last heard a sound
 var detectedAt = {};            // fix id -> browser time (ms) the sound was detected
 var legendKey = "";             // node ids in the legend, to rebuild only on change
+var hiddenBeams = {};           // node id -> true: its direction line is not drawn (display only)
 
 document.addEventListener('DOMContentLoaded', function() {
 	readColors();
@@ -76,6 +78,7 @@ document.addEventListener('DOMContentLoaded', function() {
 	document.getElementById('pause').addEventListener('click', togglePause);
 	document.getElementById('mode-live').addEventListener('click', function() { setMode('live'); });
 	document.getElementById('mode-demo').addEventListener('click', function() { setMode('demo'); });
+	setupBeamMenu();
 	document.addEventListener('keydown', function(e) {
 		// Space toggles, unless a button or field has focus (it would click that too)
 		if (e.code === 'Space' && !/^(BUTTON|INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) {
@@ -172,6 +175,96 @@ function setMode(mode) {
 	}
 }
 
+// Node Toggle menu: each button shows or hides one node's direction line on the
+// maps. Only the drawing changes; the master and the readouts are untouched.
+function setupBeamMenu() {
+	var buttons = document.querySelectorAll('#beam-menu button[data-node]');
+	Array.prototype.forEach.call(buttons, function(button) {
+		var id = Number(button.dataset.node);
+		button.querySelector('.swatch').style.background = nodeColor(id);
+		button.addEventListener('click', function() {
+			hiddenBeams[id] = !hiddenBeams[id];
+			button.setAttribute('aria-pressed', String(!hiddenBeams[id]));
+			fixes = rawFixes.map(visibleFix);
+			mainHeat.key = "";
+			historyKey = "";
+			showFixPanel(fixes.length > 0 ? fixes[0] : null);
+			showHistory();
+			drawMap();
+		});
+	});
+	// Close the menu on a click elsewhere
+	document.addEventListener('click', function(e) {
+		var menu = document.getElementById('beam-menu');
+		if (menu.open && !menu.contains(e.target)) {
+			menu.open = false;
+		}
+	});
+}
+
+function hiddenKey() {
+	return Object.keys(hiddenBeams).filter(function(id) { return hiddenBeams[id]; }).join(",");
+}
+
+// The fix as if the hidden nodes had not reported: their lines are dropped and
+// the position is worked out again from the rest, the same way the master does
+// (master/src/locate.c). Display only; the master's own fix is unchanged.
+function visibleFix(fix) {
+	var bearings = fix.bearings.filter(function(b) { return !hiddenBeams[b.node]; });
+	if (bearings.length === fix.bearings.length) {
+		return fix;
+	}
+	var copy = Object.assign({}, fix);
+	copy.bearings = bearings;
+	copy.position = locateLines(bearings);
+	return copy;
+}
+
+var LOCATE_MIN_WEIGHT = 0.05;       // MIN_WEIGHT in master/src/fusion.c
+var LOCATE_MIN_DETERMINANT = 1e-4;  // MIN_DETERMINANT in master/src/locate.c
+
+// Weighted least-squares crossing of the lines; null if fewer than two or parallel
+function locateLines(bearings) {
+	var lines = [];
+	bearings.forEach(function(b) {
+		var node = nodesById[b.node];
+		if (node) {
+			lines.push({x: node.x, y: node.y, angle: b.bearing * Math.PI / 180,
+			            w: b.confidence > LOCATE_MIN_WEIGHT ? b.confidence : LOCATE_MIN_WEIGHT});
+		}
+	});
+	if (lines.length < 2) {
+		return null;
+	}
+	var a11 = 0, a12 = 0, a22 = 0, r1 = 0, r2 = 0, total = 0;
+	lines.forEach(function(l) {
+		var nx = -Math.sin(l.angle), ny = Math.cos(l.angle);
+		var offset = nx * l.x + ny * l.y;
+		a11 += l.w * nx * nx;
+		a12 += l.w * nx * ny;
+		a22 += l.w * ny * ny;
+		r1 += l.w * nx * offset;
+		r2 += l.w * ny * offset;
+		total += l.w;
+	});
+	var det = a11 * a22 - a12 * a12;
+	if (det / (total * total) < LOCATE_MIN_DETERMINANT) {
+		return null;
+	}
+	var x = (a22 * r1 - a12 * r2) / det;
+	var y = (a11 * r2 - a12 * r1) / det;
+	var sumSquares = 0, inFront = true;
+	lines.forEach(function(l) {
+		var dx = x - l.x, dy = y - l.y;
+		var across = -dx * Math.sin(l.angle) + dy * Math.cos(l.angle);
+		sumSquares += l.w * across * across;
+		if (dx * Math.cos(l.angle) + dy * Math.sin(l.angle) < 0) {
+			inFront = false;
+		}
+	});
+	return {x: x, y: y, rms: Math.sqrt(sumSquares / total), in_front: inFront};
+}
+
 function showMode() {
 	document.getElementById('mode-live').setAttribute('aria-pressed', String(!isDemo));
 	document.getElementById('mode-demo').setAttribute('aria-pressed', String(isDemo));
@@ -217,7 +310,8 @@ function onStatus(status) {
 	nodes = status.nodes;
 	nodesById = {};
 	nodes.forEach(function(n) { nodesById[n.id] = n; });
-	fixes = status.fixes;
+	rawFixes = status.fixes;
+	fixes = rawFixes.map(visibleFix);
 
 	var latest = fixes.length > 0 ? fixes[0] : null;
 	showLegendNodes();
@@ -340,6 +434,14 @@ function showFixPanel(fix) {
 			var row = document.createElement('tr');
 			row.className = 'muted';
 			addNodeCell(row, n.id);
+			if (hiddenBeams[n.id]) {
+				addCell(row, "hidden");
+				addCell(row, "–");
+				addCell(row, "–");
+				addCell(row, "–");
+				rows.appendChild(row);
+				return;
+			}
 			addCell(row, "–");
 			addCell(row, "–");
 			addCell(row, "0.00", 'bad');
@@ -382,7 +484,7 @@ function showNodeTable(list) {
 
 function showHistory() {
 	var list = document.getElementById('history');
-	var key = fixes.map(function(f) { return f.id; }).join(",") + "|" + nodes.length;
+	var key = fixes.map(function(f) { return f.id; }).join(",") + "|" + nodes.length + "|" + hiddenKey();
 	if (key === historyKey) {
 		return;              // same sounds: leave open rows alone ("ago" ticks by itself)
 	}
@@ -628,7 +730,9 @@ function drawConfidence(canvas, fix) {
 	if (fix) {
 		fix.bearings.forEach(function(b) { byNode[b.node] = b; });
 	}
-	var missing = nodes.filter(function(n) { return !byNode[n.id] || !(byNode[n.id].confidence > 0); });
+	var missing = nodes.filter(function(n) {
+		return !hiddenBeams[n.id] && (!byNode[n.id] || !(byNode[n.id].confidence > 0));
+	});
 	var pad = {left: 26, right: 26, top: 24 + (missing.length > 0 ? 18 : 0), bottom: 26};
 	var plotW = w - pad.left - pad.right, plotH = h - pad.top - pad.bottom;
 	var toX = function(deg) { return pad.left + (deg + 90) / 180 * plotW; };
@@ -896,7 +1000,7 @@ function drawNode(ctx, node) {
 /* ---------- heat map ---------- */
 
 function drawHeat(ctx, fix, cache) {
-	var key = fix.id + "|" + view.size + "|" + view.left + "|" + view.bottom + "|" + view.span;
+	var key = fix.id + "|" + hiddenKey() + "|" + view.size + "|" + view.left + "|" + view.bottom + "|" + view.span;
 	if (key !== cache.key) {
 		cache.key = key;
 		buildHeat(fix, cache.canvas);
