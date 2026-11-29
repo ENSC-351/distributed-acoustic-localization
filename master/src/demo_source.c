@@ -57,10 +57,16 @@ static void pickSource(double *x, double *y)
         *x = a->x + u * (b->x - a->x) + v * (c->x - a->x);
         *y = a->y + u * (b->y - a->y) + v * (c->y - a->y);
     } else {
+        // Somewhere around the middle of the nodes
+        double centreX = 0.0, centreY = 0.0;
+        for (int i = 0; i < Layout_count(); i++) {
+            centreX += Layout_getByIndex(i)->x / Layout_count();
+            centreY += Layout_getByIndex(i)->y / Layout_count();
+        }
         double angle = random01() * 2.0 * PI;
         double radius = NEARBY_RADIUS_M * sqrt(random01());
-        *x = radius * cos(angle);
-        *y = radius * sin(angle);
+        *x = centreX + radius * cos(angle);
+        *y = centreY + radius * sin(angle);
     }
 }
 

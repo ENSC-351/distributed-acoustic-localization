@@ -181,6 +181,9 @@ canvas.chart { aspect-ratio: 2.2; }
 /* ---------- legend: over the map's top right corner ---------- */
 
 #map-box { position: relative; }
+.zoom-panel { position: absolute; top: 12px; left: 12px; z-index: 5; display: flex; align-items: center; gap: 8px; padding: 6px 10px; border: 1px solid var(--map-grid-major); border-radius: var(--radius); background: var(--map-panel); color: var(--map-text); font-size: 13px; }
+.zoom-panel input { width: 120px; accent-color: var(--map-text); }
+.zoom-panel span { font-family: var(--mono); min-width: 3.5em; }
 .legend-panel {
 	position: absolute;
 	top: 12px;

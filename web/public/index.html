@@ -44,6 +44,12 @@
 			<section id="map-box" aria-label="Map">
 				<canvas id="map" aria-label="Map of the nodes, their direction lines and the estimated sound location"></canvas>
 
+				<label class="zoom-panel" for="zoom">
+					Zoom
+					<input type="range" id="zoom" min="1" max="6" step="0.1" value="1">
+					<span id="zoom-value">1.0&times;</span>
+				</label>
+
 				<details id="legend" class="legend-panel" open>
 					<summary>Legend</summary>
 					<ul id="legend-nodes" class="legend-keys" aria-label="Nodes"></ul>

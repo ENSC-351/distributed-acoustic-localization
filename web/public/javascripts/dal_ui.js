@@ -17,8 +17,9 @@ var CANVAS_SANS = "Barlow, 'Segoe UI', sans-serif";
 var DISPLAY_UTC_OFFSET_H = -7;  // clock shown at UTC-7, 24-hour, no daylight-time switch
 var STALE_NODE_MS = 3000;       // matches PROTO_TIMEOUT_MS
 
-var MAP_PADDING_M = 0.9;        // space around the triangle
+var MAP_PADDING_M = 0.9;        // space around the nodes
 var GRID_STEP_M = 0.1;
+var ZOOM_STORAGE_KEY = 'dal-zoom';  // the zoom slider's setting survives a reload
 var GRID_MAJOR_EVERY = 5;          // every 5th line (0.5 m) is brighter and always labelled
 var GRID_LABEL_MIN_PX = 34;        // label every line only if they are this far apart
 var RAY_PAST_FIX_M = 0.4;       // lines stop this far past the estimate
@@ -55,6 +56,7 @@ var clockOffsetMs = 0;          // server clock minus this browser's clock
 var lastSoundAt = {};           // node id -> {events, at}: when it last heard a sound
 var detectedAt = {};            // fix id -> browser time (ms) the sound was detected
 var legendKey = "";             // node ids in the legend, to rebuild only on change
+var zoom = 1;                   // map zoom from the slider, about the grid's centre
 var hiddenBeams = {};           // node id -> true: its direction line is not drawn (display only)
 
 document.addEventListener('DOMContentLoaded', function() {
@@ -79,6 +81,7 @@ document.addEventListener('DOMContentLoaded', function() {
 	document.getElementById('mode-live').addEventListener('click', function() { setMode('live'); });
 	document.getElementById('mode-demo').addEventListener('click', function() { setMode('demo'); });
 	setupBeamMenu();
+	setupZoom();
 	document.addEventListener('keydown', function(e) {
 		// Space toggles, unless a button or field has focus (it would click that too)
 		if (e.code === 'Space' && !/^(BUTTON|INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) {
@@ -200,6 +203,24 @@ function setupBeamMenu() {
 			menu.open = false;
 		}
 	});
+}
+
+// Zoom slider: shrinks the area the map shows, keeping the same centre
+function setupZoom() {
+	var slider = document.getElementById('zoom');
+	var saved = Number(window.localStorage.getItem(ZOOM_STORAGE_KEY));
+	if (saved >= Number(slider.min) && saved <= Number(slider.max)) {
+		slider.value = saved;
+	}
+	var apply = function() {
+		zoom = Number(slider.value);
+		setText('zoom-value', zoom.toFixed(1) + "×");
+		window.localStorage.setItem(ZOOM_STORAGE_KEY, String(zoom));
+		drawMap();
+		redrawOpenSounds();
+	};
+	slider.addEventListener('input', apply);
+	apply();
 }
 
 function hiddenKey() {
@@ -837,7 +858,8 @@ function makeView(size) {
 	}
 	var minX = Math.min.apply(null, xs), maxX = Math.max.apply(null, xs);
 	var minY = Math.min.apply(null, ys), maxY = Math.max.apply(null, ys);
-	var span = Math.max(maxX - minX, maxY - minY) + 2 * MAP_PADDING_M;
+	// Centred on the nodes, with MAP_PADDING_M on every side (coordinates can go negative)
+	var span = (Math.max(maxX - minX, maxY - minY) + 2 * MAP_PADDING_M) / zoom;
 	var left = (minX + maxX) / 2 - span / 2;
 	var bottom = (minY + maxY) / 2 - span / 2;
 	var scale = size / span;
