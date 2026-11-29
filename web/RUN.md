@@ -9,7 +9,7 @@ Board network and chrony setup: `master/board-setup.md` and `node/board-setup.md
 
 ## 0. Tell the master where the nodes are
 
-Copy `master/layout.example.txt` to `layout.txt` and list every node: its ID (the one it was started with), where it sits in metres, and the way it faces.
+`master/layout.txt` is the measured setup (positions and facings of N2-N4). If the nodes move, edit it: each node's ID (the one it was started with), where it sits in metres, and the way it faces. `master/layout.example.txt` explains the format.
 Mount each node with mic B on its right when looking the way it faces, or its line comes out mirrored.
 Without `--layout` the master assumes nodes 2-4 in a 2 m triangle, and reports from any other node ID are shown in the node table but not used.
 
@@ -28,7 +28,7 @@ cd ~/ensc351/work/distributed-acoustic-localization/web
 npm install                               # first time only; makes node_modules/
 mkdir -p ~/ensc351/public/myApps/dal-web
 cp -r server.js package.json lib public node_modules ~/ensc351/public/myApps/dal-web/
-cp ../master/layout.example.txt ~/ensc351/public/myApps/layout.txt   # then edit it
+cp ../master/layout.txt ~/ensc351/public/myApps/layout.txt
 ```
 
 `node_modules` is plain JavaScript, so the copy from the VM works on the board (the board has no internet by default).
@@ -83,7 +83,7 @@ printf help   | nc -u -w1 127.0.0.1 12345
 
 | What | Where |
 |---|---|
-| Node IDs, positions, facings | `--layout <file>` (`master/layout.example.txt`); built-in: `LAYOUT_SIDE_M` in `master/include/layout.h` |
+| Node IDs, positions, facings | `--layout <file>` (`master/layout.txt`); built-in: `LAYOUT_SIDE_M` in `master/include/layout.h` |
 | Node port (35100) | `PROTO_PORT` in `common/include/common/protocol.h`, or `master <port>` |
 | Recent sounds kept (10) | `DASHBOARD_FIX_HISTORY` in `master/include/dashboard.h` |
 | Clock shown (UTC-7, 24 h) | `DISPLAY_UTC_OFFSET_H` in `web/public/javascripts/dal_ui.js` |
