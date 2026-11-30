@@ -380,7 +380,8 @@ static bool handleSessionMessage(Client_t *pClient, const struct proto_header *p
 
 static void handleEvent(Client_t *pClient, const struct proto_event *pEvent)
 {
-	//printed here for now, since the localizer can't take events yet
+	// Logged as it arrives. The localizer takes it from the EventBuffer next and
+	// prints its own line (with latency) before passing it to fusion.
 	printf("Node %u event %u: theta %.1f\n", pClient->nodeId, pEvent->event_id, pEvent->theta);
 
 	EventBuffer_entry_t entry = { // create an entry to add to the event buffer, with the node ID, the time it was received, and the event itself
