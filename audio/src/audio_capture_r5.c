@@ -1,14 +1,17 @@
-// R5 backend of AudioCapture: see audio_capture_r5.h
-//
-// The R5 firmware does the sampling; this file only reads its shared-memory
-// ring. Each AudioCapture reader wraps its own R5CapReader (the ring supports
-// any number of independent readers), so there is no thread and no extra
-// copy. Readers poll: a block arrives every blockFrames / rate (6.4 ms at
-// 128 frames and 20 kHz).
-//
-// Times: blocks carry the R5 timer tick of their first frame. r5_clock.c
-// converts ticks to CLOCK_REALTIME, from pairs (Linux reads MCU_TIMER0 itself,
-// once a second) or, if the timer can't be read, from block arrival times.
+/*
+ * R5 backend of AudioCapture (see audio_capture_r5.h)
+ *
+ * The R5 firmware does the sampling; this file only reads its shared-memory
+ * ring. Each AudioCapture reader wraps its own R5CapReader (the ring supports
+ * any number of independent readers), so there is no thread and no extra
+ * copy. Readers poll: a block arrives every blockFrames / rate (6.4 ms at
+ * 128 frames and 20 kHz).
+ *
+ * Times: blocks carry the R5 timer tick of their first frame. r5_clock.c
+ * converts ticks to CLOCK_REALTIME, from pairs (Linux reads MCU_TIMER0 itself,
+ * once a second, every 100 ms at first) or, if the timer can't be read, from
+ * block arrival times.
+ */
 #include "audio_capture_r5.h"
 #include "r5_clock.h"
 
@@ -43,10 +46,11 @@
 #define TIMER_CHECK_NS (2 * NS_PER_MS)   // timer sanity check: it must advance over this
 #define MAX_PAIR_TO_BLOCK_S 5.0          // timer and newest block must agree within this
 
+/** One AudioCapture reader: a ring reader plus what's needed to fill AudioCapture_BlockInfo */
 struct R5Reader {
     struct R5CapReader ring;
-    bool hasPrevious;
-    uint32_t lastNumber;
+    bool hasPrevious;            // a block has been returned already
+    uint32_t lastNumber;         // ring's 32-bit number of that block
     uint64_t blockNumber;        // 64-bit block count for AudioCapture_BlockInfo
     uint64_t previousEndTick;
 };
@@ -54,23 +58,29 @@ struct R5Reader {
 static void *region = NULL;
 static size_t regionSize = 0;
 static bool ownsMapping = false;           // mapped here (unmap on cleanup) vs given by a test
-static const volatile uint32_t *timerCounter = NULL;
+static const volatile uint32_t *timerCounter = NULL;   // MCU_TIMER0's counter, or NULL: use arrivals
 static void *timerMapping = NULL;
-static atomic_bool stopping;
+static atomic_bool stopping;                // cleanup has started: reads return STOPPED
 static atomic_int readsInProgress;       // cleanup waits for these before unmapping
 static bool running = false;
-static uint32_t startSeq = 0;
+static uint32_t startSeq = 0;               // ring's writeSeq when we started
 
-static pthread_mutex_t clockMutex = PTHREAD_MUTEX_INITIALIZER;
+static pthread_mutex_t clockMutex = PTHREAD_MUTEX_INITIALIZER;   // guards clock_, newestTick, lastPairMono
 static struct R5Clock clock_;
 static uint64_t newestTick = 0;            // latest block first tick seen (for extending the timer)
-static int64_t lastPairMono = 0;
+static int64_t lastPairMono = 0;           // CLOCK_MONOTONIC of the last pair
 
+/**
+ * @brief The ring's header
+ */
 static const struct r5cap_header *header(void)
 {
     return (const struct r5cap_header *)region;
 }
 
+/**
+ * @brief Reads a clock in nanoseconds
+ */
 static int64_t nowNs(clockid_t which)
 {
     struct timespec t;
@@ -78,12 +88,20 @@ static int64_t nowNs(clockid_t which)
     return (int64_t)t.tv_sec * NS_PER_S + t.tv_nsec;
 }
 
+/**
+ * @brief Sleeps for ns nanoseconds
+ */
 static void sleepNs(int64_t ns)
 {
     struct timespec t = {(time_t)(ns / NS_PER_S), (long)(ns % NS_PER_S)};
     nanosleep(&t, NULL);
 }
 
+/**
+ * @brief Maps physical memory read-only and uncached through /dev/mem
+ * @param fdOut If not NULL, set to the open /dev/mem descriptor (else it is closed)
+ * @return The mapping, or NULL on failure
+ */
 static void *mapPhysical(uint32_t phys, size_t size, int *fdOut)
 {
     int fd = open("/dev/mem", O_RDONLY | O_SYNC);   // O_SYNC: uncached
@@ -99,6 +117,9 @@ static void *mapPhysical(uint32_t phys, size_t size, int *fdOut)
     return (p == MAP_FAILED) ? NULL : p;
 }
 
+/**
+ * @brief Checks the region holds a valid ring that is RUNNING
+ */
 static bool ringIsRunning(const void *r, size_t size)
 {
     struct R5CapReader probe;
@@ -108,7 +129,10 @@ static bool ringIsRunning(const void *r, size_t size)
     return ((const struct r5cap_header *)r)->state == R5CAP_STATE_RUNNING;
 }
 
-// First tick of the newest published block, or 0 if none
+/**
+ * @brief First tick of the newest published block
+ * @return The tick, or 0 if there is none (or it was being rewritten)
+ */
 static uint64_t newestBlockTick(void)
 {
     const struct r5cap_header *h = header();
@@ -126,7 +150,12 @@ static uint64_t newestBlockTick(void)
     return (before == wanted && meta->seq == wanted) ? tick : 0;
 }
 
-// Reads the timer between two CLOCK_REALTIME reads; keeps the tightest
+/**
+ * @brief Reads the timer between two CLOCK_REALTIME reads, PAIR_TRIES times, and keeps the tightest
+ * @param low Set to the timer's 32-bit counter
+ * @param realtimeNs Set to the midpoint of the two clock reads
+ * @return true on success
+ */
 static bool readPair(uint32_t *low, int64_t *realtimeNs)
 {
     int64_t bestWidth = INT64_MAX;
@@ -143,7 +172,10 @@ static bool readPair(uint32_t *low, int64_t *realtimeNs)
     return bestWidth != INT64_MAX;
 }
 
-// With clockMutex held
+/**
+ * @brief Adds a timer/CLOCK_REALTIME pair to the mapping (if the timer can be read)
+ * @warning Call with clockMutex held
+ */
 static void pairNow(void)
 {
     uint32_t low;
@@ -154,8 +186,12 @@ static void pairNow(void)
     lastPairMono = nowNs(CLOCK_MONOTONIC);
 }
 
-// The timer must count at about tickHz and agree with the ring's block ticks;
-// otherwise it isn't the R5's clock (or can't be read), so use arrivals.
+/**
+ * @brief Checks the mapped timer really is the R5's clock
+ * @details It must count at about tickHz and agree with the ring's block ticks;
+ *          otherwise it isn't the R5's clock (or can't be read), so use arrivals.
+ * @return true if pairs can be used
+ */
 static bool timerLooksRight(void)
 {
     if (timerCounter == NULL) {
@@ -186,6 +222,10 @@ static bool timerLooksRight(void)
     return true;
 }
 
+/**
+ * @brief Starts reading a running ring: sets up the clock mapping and checks the timer
+ * @return true on success, false if no capture is running
+ */
 static bool start(void)
 {
     if (!ringIsRunning(region, regionSize)) {
@@ -371,7 +411,11 @@ void AudioCaptureR5_closeReader(AudioCapture_Reader *reader)
     free(reader);
 }
 
-// Updates the clock from this block and converts its first tick
+/**
+ * @brief Updates the clock mapping from this block and converts its first tick
+ * @details Adds a pair when one is due, or (without the timer) an arrival.
+ * @return The block's first frame time, CLOCK_REALTIME in nanoseconds
+ */
 static int64_t blockTimeNs(const struct R5CapBlockInfo *block, uint64_t endTick)
 {
     pthread_mutex_lock(&clockMutex);
@@ -391,6 +435,9 @@ static int64_t blockTimeNs(const struct R5CapBlockInfo *block, uint64_t endTick)
     return t;
 }
 
+/**
+ * @brief Waits up to timeoutMs for the reader's next block, then fills in info (see AudioCapture_readBlock())
+ */
 static AudioCapture_Result readBlock(struct R5Reader *r, uint16_t *samples, AudioCapture_BlockInfo *info,
                                      int timeoutMs)
 {

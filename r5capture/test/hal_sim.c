@@ -1,5 +1,6 @@
-// hal_sim.c
-// Fake hardware for tests: implements R5HAL_* (r5_hal.h) plus SIM_* controls (hal_sim.h).
+/*
+ * Fake hardware for tests: implements R5HAL_* (r5_hal.h) plus SIM_* controls (hal_sim.h).
+ */
 #include "hal_sim.h"
 #include "mcp3208.h"
 #include "r5_hal.h"
@@ -84,6 +85,9 @@ uint32_t SIM_getProtocolErrors(void)
     return protocolErrors;
 }
 
+/**
+ * @brief Checks a transfer is a valid single-ended MCP3208 command
+ */
 static bool isValidCommand(const uint8_t *tx, uint32_t len)
 {
     return tx != NULL && len == MCP3208_TRANSFER_BYTES &&

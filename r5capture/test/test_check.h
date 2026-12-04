@@ -1,6 +1,8 @@
-// test_check.h
-// Minimal test helpers shared by the r5capture unit tests.
-// CHECK keeps going after a failure so one run shows every problem.
+/**
+ * @file test_check.h
+ * @brief Minimal test helpers shared by the r5capture unit tests
+ * @details CHECK keeps going after a failure so one run shows every problem.
+ */
 #ifndef TEST_CHECK_H
 #define TEST_CHECK_H
 
@@ -16,7 +18,11 @@ static int failures = 0;
         }                                                                  \
     } while (0)
 
-// Prints the summary and returns the process exit code
+/**
+ * @brief Prints the summary line
+ * @param name Test program name, for the summary
+ * @return Process exit code: 0 if every check passed, 1 otherwise
+ */
 static inline int TEST_finish(const char *name)
 {
     if (failures == 0) {

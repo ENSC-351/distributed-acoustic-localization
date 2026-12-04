@@ -1,5 +1,11 @@
-// capture.c
-// See capture.h. Ring layout and the publishing protocol are in r5cap_shared.h.
+/*
+ * Capture core (see capture.h). The ring layout and the publishing protocol
+ * (a seqlock per slot) are described in r5cap_shared.h.
+ *
+ * Everything that runs on every frame is marked R5CAP_FAST_CODE / R5CAP_FAST_DATA,
+ * which puts it in the R5's TCM (r5cap_fastmem.h): DRAM accesses were too slow
+ * and too variable for 20,000 frames/s.
+ */
 #include "capture.h"
 #include "mcp3208.h"
 #include "r5_hal.h"
@@ -18,8 +24,8 @@
 #define OFFSET_BATCHES 8
 #define OFFSET_BATCH_FRAMES 16
 
-static R5CAP_FAST_DATA void *region = NULL;
-static R5CAP_FAST_DATA struct r5cap_header *header = NULL;
+static R5CAP_FAST_DATA void *region = NULL;               // shared memory: header, then the ring
+static R5CAP_FAST_DATA struct r5cap_header *header = NULL;  // start of region
 static R5CAP_FAST_DATA struct CaptureConfig config;
 static R5CAP_FAST_DATA bool isRunning = false;
 
@@ -30,14 +36,21 @@ static R5CAP_FAST_DATA uint32_t blockFlags = 0;      // R5CAP_BLOCK_* for that b
 static R5CAP_FAST_DATA uint16_t *blockSamples = NULL;  // samples of that block's slot (found once per block,
                                        // not per frame: the header is in uncached shared memory)
 static R5CAP_FAST_DATA uint32_t pendingFlags = 0;      // R5CAP_BLOCK_* for the block the next tick belongs to
-static R5CAP_FAST_DATA bool hasPreviousTick = false;
-static R5CAP_FAST_DATA uint64_t previousTickStart = 0;
+static R5CAP_FAST_DATA bool hasPreviousTick = false;      // false until the first tick of a run
+static R5CAP_FAST_DATA uint64_t previousTickStart = 0;    // for checkTickTiming()
 
+/**
+ * @brief Checks that x is a power of two (so a slot is blockNumber & (ringBlocks - 1))
+ */
 static bool isPowerOfTwo(uint32_t x)
 {
     return x != 0 && (x & (x - 1)) == 0;
 }
 
+/**
+ * @brief Checks a config against the limits in capture.h
+ * @return true if every field is in range
+ */
 static bool isValidConfig(const struct CaptureConfig *c)
 {
     if (c->numChannels < 1 || c->numChannels > R5CAP_MAX_CHANNELS) {
@@ -52,7 +65,12 @@ static bool isValidConfig(const struct CaptureConfig *c)
            isPowerOfTwo(c->ringBlocks) && c->framePeriodTicks > 0;
 }
 
-// One MCP3208 conversion through the HAL
+/**
+ * @brief One MCP3208 conversion through the HAL
+ * @param channel ADC channel to convert
+ * @param value Set to the reading on success
+ * @return true on success, false if the transfer failed
+ */
 R5CAP_FAST_CODE static bool convertChannel(uint8_t channel, uint16_t *value)
 {
     uint8_t tx[MCP3208_TRANSFER_BYTES];
@@ -65,9 +83,13 @@ R5CAP_FAST_CODE static bool convertChannel(uint8_t channel, uint16_t *value)
     return true;
 }
 
-// Converts the first `count` channels once into frame (0 where a transfer failed).
-// Returns the number of failed transfers. Not inlined, so that timeFrames() times
-// exactly the code that CAPTURE_tick() runs.
+/**
+ * @brief Converts the first count configured channels once into frame
+ * @param frame Filled with one reading per channel (0 where a transfer failed)
+ * @param count Number of channels to convert
+ * @return Number of failed transfers
+ * @note Not inlined, so that timeFrames() times exactly the code CAPTURE_tick() runs
+ */
 R5CAP_FAST_CODE __attribute__((noinline)) static uint32_t convertChannels(uint16_t *frame, uint32_t count)
 {
     uint32_t failed = 0;
@@ -80,8 +102,13 @@ R5CAP_FAST_CODE __attribute__((noinline)) static uint32_t convertChannels(uint16
     return failed;
 }
 
-// Fastest time, in ticks, for OFFSET_BATCH_FRAMES frames of `count` channels. Returns
-// false if a transfer failed. Slot 0 is the scratch space: no reader trusts it yet.
+/**
+ * @brief Times OFFSET_BATCHES batches of OFFSET_BATCH_FRAMES frames and keeps the fastest
+ * @param count Channels per frame
+ * @param fastest Set to the fastest batch's time, in ticks
+ * @return true on success, false if a transfer failed
+ * @note Uses slot 0 as scratch space: no reader trusts it yet
+ */
 R5CAP_FAST_CODE static bool timeFrames(uint32_t count, uint64_t *fastest)
 {
     uint16_t *scratch = r5cap_slotSamples(region, 0);
@@ -106,11 +133,16 @@ R5CAP_FAST_CODE static bool timeFrames(uint32_t count, uint64_t *fastest)
     return true;
 }
 
-// Measures how long after mic 0 each mic is converted: the inter-mic skew the
-// estimator corrects, so readers need it in the header before the first block.
-// Mic i starts as much later as a frame of i + 1 channels takes longer than a frame
-// of 1 channel, which cancels the cost of starting a frame. (Timing one cold frame,
-// with a timer read per conversion, came out 2 to 5 us too long on the board.)
+/**
+ * @brief Measures how long after mic 0 each mic is converted, into the header
+ * @details This is the inter-mic skew the estimator corrects (17.5 us between
+ *          two mics on the board), so readers need it before the first block.
+ *          Mic i starts as much later as a frame of i + 1 channels takes longer
+ *          than a frame of 1 channel, which cancels the cost of starting a frame.
+ *          (Timing one cold frame, with a timer read per conversion, came out
+ *          2 to 5 us too long on the board.)
+ * @return true on success, false if a transfer failed
+ */
 static bool measureChannelOffsets(void)
 {
     uint64_t oneChannel = 0;
@@ -185,7 +217,11 @@ bool CAPTURE_init(void *sharedRegion, size_t regionSize, const struct CaptureCon
     return true;
 }
 
-// Frame 0 of a new block: take over its slot
+/**
+ * @brief Frame 0 of a new block: takes over its slot
+ * @param slot Ring slot the block goes in
+ * @param now Start time of the block's first frame
+ */
 R5CAP_FAST_CODE static void startBlock(uint32_t slot, uint64_t now)
 {
     blockFirstTick = now;
@@ -196,7 +232,10 @@ R5CAP_FAST_CODE static void startBlock(uint32_t slot, uint64_t now)
     R5CAP_BARRIER();
 }
 
-// Flags this block if the tick came more than 1.5 periods after the previous one
+/**
+ * @brief Flags this block if the tick came more than 1.5 periods after the previous one
+ * @param now Start time of this tick
+ */
 R5CAP_FAST_CODE static void checkTickTiming(uint64_t now)
 {
     if (hasPreviousTick) {
@@ -213,7 +252,12 @@ R5CAP_FAST_CODE static void checkTickTiming(uint64_t now)
     previousTickStart = now;
 }
 
-// Last frame of a block done: make it visible to readers (seqlock, see r5cap_shared.h)
+/**
+ * @brief Last frame of a block done: makes it visible to readers
+ * @details Seqlock order (r5cap_shared.h): samples and meta, then the slot's
+ *          seq, then writeSeq, with a barrier between each step.
+ * @param slot Ring slot of the finished block
+ */
 R5CAP_FAST_CODE static void publishBlock(uint32_t slot)
 {
     struct r5cap_block_meta *meta = r5cap_meta(region, slot);

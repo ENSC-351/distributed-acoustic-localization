@@ -1,15 +1,16 @@
-// r5cap_ctl.c
-// Control the R5 capture firmware from Linux through shared memory
-// (r5cap_control.h): no R5 shell or RPMsg involved, so it works while sampling.
-//
-// Usage on the BeagleY-AI (root, for /dev/mem):
-//   sudo ./r5cap_ctl start <frames_per_s> [spi_hz] [irqoff] [profile]   (re)start sampling;
-//                     irqoff = interrupts off on the R5 while sampling
-//                     profile = time each part of the first 8192 frames (see diag)
-//   sudo ./r5cap_ctl stop
-//   sudo ./r5cap_ctl status
-//   sudo ./r5cap_ctl diag      late frames: count, worst, and when (time between them)
-//   sudo ./r5cap_ctl crash     why the R5 firmware crashed, if it did (works when it's dead)
+/*
+ * Control the R5 capture firmware from Linux through shared memory
+ * (r5cap_control.h): no R5 shell or RPMsg involved, so it works while sampling.
+ *
+ * Usage on the BeagleY-AI (root, for /dev/mem):
+ *   sudo ./r5cap_ctl start <frames_per_s> [spi_hz] [irqoff] [profile]   (re)start sampling;
+ *                     irqoff = interrupts off on the R5 while sampling
+ *                     profile = time each part of the first 8192 frames (see diag)
+ *   sudo ./r5cap_ctl stop
+ *   sudo ./r5cap_ctl status
+ *   sudo ./r5cap_ctl diag      late frames: count, worst, and when (time between them)
+ *   sudo ./r5cap_ctl crash     why the R5 firmware crashed, if it did (works when it's dead)
+ */
 #include "r5cap_control.h"
 #include "r5cap_shared.h"
 #include <fcntl.h>
@@ -24,12 +25,18 @@
 #define WAIT_MS 2000
 #define POLL_US 1000
 
+/**
+ * @brief Prints the command-line usage
+ */
 static void usage(const char *program)
 {
     fprintf(stderr, "usage: sudo %s start <frames_per_s> [spi_hz] [irqoff] [profile] | stop | status | diag | crash\n",
             program);
 }
 
+/**
+ * @brief Prints the ring header's state and counters, if the ring is set up
+ */
 static void printRing(int fd)
 {
     void *map = mmap(NULL, R5CAP_HEADER_SIZE, PROT_READ, MAP_SHARED, fd, R5CAP_SHM_PHYS);

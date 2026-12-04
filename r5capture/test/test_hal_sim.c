@@ -1,5 +1,6 @@
-// test_hal_sim.c
-// Checks the fake hardware itself, so later tests that rely on it can be trusted.
+/*
+ * Checks the fake hardware itself, so later tests that rely on it can be trusted.
+ */
 #include "hal_sim.h"
 #include "mcp3208.h"
 #include "r5_hal.h"

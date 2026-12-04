@@ -1,4 +1,6 @@
-// Watches the R5 heartbeat and compares its clock with Linux's. Run as root.
+/*
+ * Watches the R5 heartbeat and compares its clock with Linux's. Run as root.
+ */
 #include "heartbeat.h"
 #include <fcntl.h>
 #include <stdio.h>
@@ -12,6 +14,9 @@
 #define NS_PER_S 1000000000LL
 #define NS_PER_MS 1000000.0
 
+/**
+ * @brief Reads CLOCK_MONOTONIC in nanoseconds
+ */
 static long long nowNs(void)
 {
     struct timespec t;

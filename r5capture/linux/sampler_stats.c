@@ -1,19 +1,20 @@
-// sampler_stats.c
-// Measures the CURRENT Linux sampling path (Joey's AudioCapture over spidev)
-// on the BeagleY-AI: sample rate, gaps between blocks, time not sampled,
-// dropped and disturbed blocks. This is the baseline the R5 sampler must beat.
-//
-// Usage on the board (root, so the sampling thread gets real-time priority):
-//   sudo ./sampler_stats [seconds] [reader_delay_us]
-//     seconds          how long to measure (default 30)
-//     reader_delay_us  extra work per block in the reader, to see when a slow
-//                      consumer (like the DSP) starts losing blocks (default 0)
-//
-// Build against the audio library you want to measure. The results in
-// docs/results/stats_*.txt (17,200 samples/s per mic) were measured with the
-// bit-banged library (audio/ at d341a96) on kernel 6.1. The current library
-// (Joey's hardware-SPI, reserved-core version) needs the MCU_SPI0 overlay and
-// isolcpus= (overlays/README.md), and refuses to start without them.
+/*
+ * Measures the CURRENT Linux sampling path (Joey's AudioCapture over spidev)
+ * on the BeagleY-AI: sample rate, gaps between blocks, time not sampled,
+ * dropped and disturbed blocks. This is the baseline the R5 sampler must beat.
+ *
+ * Usage on the board (root, so the sampling thread gets real-time priority):
+ *   sudo ./sampler_stats [seconds] [reader_delay_us]
+ *     seconds          how long to measure (default 30)
+ *     reader_delay_us  extra work per block in the reader, to see when a slow
+ *                      consumer (like the DSP) starts losing blocks (default 0)
+ *
+ * Build against the audio library you want to measure. The results in
+ * docs/results/stats_*.txt (17,200 samples/s per mic) were measured with the
+ * bit-banged library (audio/ at d341a96) on kernel 6.1. The current library
+ * (Joey's hardware-SPI, reserved-core version) needs the MCU_SPI0 overlay and
+ * isolcpus= (overlays/README.md), and refuses to start without them.
+ */
 #include "audio/audio_capture.h"
 #include "hal/adc.h"
 #include <stdint.h>
@@ -28,6 +29,9 @@
 #define DEFAULT_SECONDS 30
 #define READ_TIMEOUT_MS 1000
 
+/**
+ * @brief Reads CLOCK_MONOTONIC in nanoseconds
+ */
 static int64_t nowNs(void)
 {
     struct timespec t;
@@ -35,6 +39,9 @@ static int64_t nowNs(void)
     return (int64_t)t.tv_sec * NS_PER_S + t.tv_nsec;
 }
 
+/**
+ * @brief qsort() comparison for int64_t, ascending
+ */
 static int compareI64(const void *a, const void *b)
 {
     int64_t x = *(const int64_t *)a;
@@ -42,6 +49,9 @@ static int compareI64(const void *a, const void *b)
     return (x > y) - (x < y);
 }
 
+/**
+ * @brief Reads the first line of a file into out, or "unknown" if it can't
+ */
 static void readLine(const char *path, char *out, size_t size)
 {
     FILE *f = fopen(path, "r");

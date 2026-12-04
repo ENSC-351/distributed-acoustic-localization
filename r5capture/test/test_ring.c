@@ -1,7 +1,8 @@
-// test_ring.c
-// The capture core (writer) and the Linux reader together:
-//   T0.2 reader keeps up, T0.3 slow reader, T0.4 torn reads with concurrent
-//   threads, T0.6 block-number wrap, plus open checks and the stopped state.
+/*
+ * The capture core (writer) and the Linux reader together:
+ *   T0.2 reader keeps up, T0.3 slow reader, T0.4 torn reads with concurrent
+ *   threads, T0.6 block-number wrap, plus open checks and the stopped state.
+ */
 #include "capture.h"
 #include "hal_sim.h"
 #include "r5cap_reader.h"
@@ -200,6 +201,9 @@ static void testStoppedResult(void)
 
 #define MAX_CONCURRENT_READERS 32
 
+/**
+ * @brief Reads a test size from an environment variable, clamped to [min, max]
+ */
 static uint32_t envOr(const char *name, uint32_t fallback, uint32_t min, uint32_t max)
 {
     const char *text = getenv(name);
@@ -220,6 +224,9 @@ struct ReaderResult {
     uint64_t outOfOrder;     // block numbers that don't follow previous + 1 + skipped
 };
 
+/**
+ * @brief Publishes concurrentBlocks blocks as fast as possible, then stops
+ */
 static void *writerThread(void *arg)
 {
     (void)arg;
@@ -228,6 +235,9 @@ static void *writerThread(void *arg)
     return NULL;
 }
 
+/**
+ * @brief Reads until the capture stops, counting good, skipped, corrupt and out-of-order blocks
+ */
 static void *readerThread(void *arg)
 {
     struct ReaderResult *result = arg;

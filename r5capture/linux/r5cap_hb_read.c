@@ -1,7 +1,8 @@
-// r5cap_hb_read.c
-// Linux side of the Phase 1 heartbeat check: maps the r5capture shared region
-// through /dev/mem and checks the R5 firmware's heartbeat counter is moving.
-// Run as root on the BeagleY-AI:  sudo ./r5cap_hb_read [seconds]
+/*
+ * Linux side of the Phase 1 heartbeat check: maps the r5capture shared region
+ * through /dev/mem and checks the R5 firmware's heartbeat counter is moving.
+ * Run as root on the BeagleY-AI:  sudo ./r5cap_hb_read [seconds]
+ */
 #include "r5cap_heartbeat.h"
 #include <fcntl.h>
 #include <stdio.h>

@@ -1,17 +1,18 @@
-// adc_record.c
-// Records both microphone channels (MCP3208 ch0, ch1) as fast as the ADC allows,
-// for offline analysis (tools/analyze_recording.py). Uses Joey's ADC driver
-// (hal/adc.c) directly, so it works with either SPI setup: bit-banged spidev0
-// (course overlay) or hardware MCU_SPI0 (overlays/), and needs no reserved core.
-//
-// Usage on the BeagleY-AI (root: /dev/spidev* is root-only). The redirections run
-// as you, so the files can go to the NFS share:
-//   sudo ./adc_record 10 > rec.wav 2> rec.txt
-//   sudo ./adc_record 10 1000000 > rec.wav 2> rec.txt      (optional SPI clock in Hz;
-//                                                           ignored by bit-banged SPI)
-// rec.wav: 2 channels, 16-bit, raw ADC counts (0..4095), sample rate = long-run rate.
-// rec.txt: setup, rates, and one "block,<index>,<first_frame>,<t_start_ns>,<t_end_ns>"
-//          line per SPI message (for gap and timing analysis).
+/*
+ * Records both microphone channels (MCP3208 ch0, ch1) as fast as the ADC allows,
+ * for offline analysis (tools/analyze_recording.py). Uses Joey's ADC driver
+ * (hal/adc.c) directly, so it works with either SPI setup: bit-banged spidev0
+ * (course overlay) or hardware MCU_SPI0 (overlays/), and needs no reserved core.
+ *
+ * Usage on the BeagleY-AI (root: /dev/spidev* is root-only). The redirections run
+ * as you, so the files can go to the NFS share:
+ *   sudo ./adc_record 10 > rec.wav 2> rec.txt
+ *   sudo ./adc_record 10 1000000 > rec.wav 2> rec.txt      (optional SPI clock in Hz;
+ *                                                           ignored by bit-banged SPI)
+ * rec.wav: 2 channels, 16-bit, raw ADC counts (0..4095), sample rate = long-run rate.
+ * rec.txt: setup, rates, and one "block,<index>,<first_frame>,<t_start_ns>,<t_end_ns>"
+ *          line per SPI message (for gap and timing analysis).
+ */
 #include "hal/adc.h"
 #include <pthread.h>
 #include <sched.h>
@@ -33,6 +34,9 @@ struct BlockTime {
     int64_t endNs;
 };
 
+/**
+ * @brief Reads CLOCK_MONOTONIC in nanoseconds
+ */
 static int64_t nowNs(void)
 {
     struct timespec t;
@@ -40,6 +44,9 @@ static int64_t nowNs(void)
     return (int64_t)t.tv_sec * NS_PER_S + t.tv_nsec;
 }
 
+/**
+ * @brief Writes value as a little-endian integer of bytes bytes (for the WAV header)
+ */
 static void putLe(uint8_t *p, uint32_t value, int bytes)
 {
     for (int i = 0; i < bytes; i++) {
@@ -47,6 +54,9 @@ static void putLe(uint8_t *p, uint32_t value, int bytes)
     }
 }
 
+/**
+ * @brief qsort() comparison for int64_t, ascending
+ */
 static int compareI64(const void *a, const void *b)
 {
     int64_t x = *(const int64_t *)a;

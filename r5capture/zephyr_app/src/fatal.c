@@ -1,9 +1,10 @@
-// fatal.c
-// On any fatal error (data abort, assert, ...) record why in shared memory
-// (struct r5cap_crash, r5cap_control.h) so Linux can read it with
-// "r5cap_ctl crash", then halt. Without this, a crash just looks like "the R5
-// stopped answering". Look up the PC with:
-//   arm-zephyr-eabi-addr2line -e r5capture.elf -f <pc>
+/*
+ * On any fatal error (data abort, assert, ...) record why in shared memory
+ * (struct r5cap_crash, r5cap_control.h) so Linux can read it with
+ * "r5cap_ctl crash", then halt. Without this, a crash just looks like "the R5
+ * stopped answering". Look up the PC with:
+ *   arm-zephyr-eabi-addr2line -e r5capture.elf -f <pc>
+ */
 #include "r5cap_control.h"
 #include <zephyr/arch/cpu.h>
 #include <zephyr/fatal.h>
@@ -13,6 +14,10 @@
 
 static volatile struct r5cap_crash *const crash = (struct r5cap_crash *)R5CAP_CRASH_PHYS;
 
+/**
+ * @brief Reads one fault status/address register
+ * @param which 0 = DFSR, 1 = DFAR, 2 = IFSR, otherwise IFAR
+ */
 static inline uint32_t readCp15(int which)
 {
     uint32_t v = 0;
@@ -25,6 +30,11 @@ static inline uint32_t readCp15(int which)
     return v;
 }
 
+/**
+ * @brief Zephyr's fatal-error hook (replaces the default): records the crash, then halts
+ * @param reason Zephyr K_ERR_* reason
+ * @param esf Exception frame (may be NULL)
+ */
 void k_sys_fatal_error_handler(unsigned int reason, const struct arch_esf *esf)
 {
     (void)irq_lock();
@@ -43,6 +53,10 @@ void k_sys_fatal_error_handler(unsigned int reason, const struct arch_esf *esf)
     }
 }
 
+/**
+ * @brief Clears the crash record at boot, so an old crash isn't reported again
+ * @return 0 (SYS_INIT convention)
+ */
 static int clearCrashRecord(void)
 {
     crash->magic = 0;

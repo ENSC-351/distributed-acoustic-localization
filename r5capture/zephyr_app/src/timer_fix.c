@@ -1,18 +1,19 @@
-// timer_fix.c
-// Workaround for a bug in Zephyr v4.5.0's TI DM timer driver
-// (drivers/timer/ti_dmtimer.c, unchanged on main as of 2026-11-25).
-//
-// The driver sets TCLR one bit at a time with read-modify-write: AR, then CE
-// (compare enable), then ST (start). The DM timer "posts" TCLR writes: they
-// complete a little later in the timer's own clock domain, and until then a
-// read returns the old value. So the ST step reads TCLR before the CE write
-// has landed and writes it back without CE. The timer then counts but never
-// raises its match interrupt, and every k_sleep() blocks forever.
-// Seen on the BeagleY-AI MCU R5F: TCLR=0x3 (AR|ST, no CE), IRQSTATUS_RAW=0.
-//
-// Fix: right after the driver's init, wait until no TCLR write is pending and
-// set CE again. Should be fixed in the driver itself (wait on TWPS before each
-// read-modify-write); then this file can go.
+/*
+ * Workaround for a bug in Zephyr v4.5.0's TI DM timer driver
+ * (drivers/timer/ti_dmtimer.c, unchanged on main as of 2026-11-25).
+ *
+ * The driver sets TCLR one bit at a time with read-modify-write: AR, then CE
+ * (compare enable), then ST (start). The DM timer "posts" TCLR writes: they
+ * complete a little later in the timer's own clock domain, and until then a
+ * read returns the old value. So the ST step reads TCLR before the CE write
+ * has landed and writes it back without CE. The timer then counts but never
+ * raises its match interrupt, and every k_sleep() blocks forever.
+ * Seen on the BeagleY-AI MCU R5F: TCLR=0x3 (AR|ST, no CE), IRQSTATUS_RAW=0.
+ *
+ * Fix: right after the driver's init, wait until no TCLR write is pending and
+ * set CE again. Should be fixed in the driver itself (wait on TWPS before each
+ * read-modify-write); then this file can go.
+ */
 #include <zephyr/arch/cpu.h>
 #include <zephyr/devicetree.h>
 #include <zephyr/init.h>
@@ -25,12 +26,19 @@
 #define TCLR_CE BIT(6)          // compare enable
 #define TWPS_W_PEND_TCLR BIT(0) // a TCLR write is still being applied
 
+/**
+ * @brief Waits until the timer has applied the last TCLR write
+ */
 static void waitTclrWrite(void)
 {
     while ((sys_read32(SYSTIMER_BASE + REG_TWPS) & TWPS_W_PEND_TCLR) != 0) {
     }
 }
 
+/**
+ * @brief Sets the compare-enable bit again if the driver's init lost it
+ * @return 0 (SYS_INIT convention)
+ */
 static int fixSystemTimerCompare(void)
 {
     waitTclrWrite();

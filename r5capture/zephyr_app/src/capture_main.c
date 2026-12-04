@@ -1,29 +1,37 @@
-// capture_main.c
-// Runs the capture core (fw/capture.c) on the R5: samples MCP3208 ch0 and ch1
-// every frame period into the shared-memory ring at R5CAP_SHM_PHYS, which Linux
-// reads with linux/r5cap_ring_read (via linux/r5cap_reader.c).
-//
-// Control: linux/r5cap_ctl writes commands into shared memory (r5cap_control.h),
-// checked once per block; the shell commands below work while capture is stopped.
-// Autostart: the bit-banged build starts at AUTOSTART_RATE_HZ; the McSPI build
-// waits for "r5cap start" (the board script first checks MCU_SPI0 is powered:
-// touching an unpowered module can fault the R5).
-// Zephyr shell over RPMsg (/dev/ttyRPMSG0):
-//   r5cap start [frames_per_s]   (re)start capture; resets the ring
-//   r5cap stop
-//   r5cap stats                  ring header: state, blocks, late ticks, ADC errors
-//   r5cap spiclk <hz>            set the SPI clock (McSPI build; capture stopped)
-//   r5cap spitest                time conversions, measure the real SPI clock (stopped)
-//
-// Frame timing: a busy-wait on the 25 MHz system timer (simplest first version;
-// a hardware timer interrupt can replace it later without touching capture.c).
-// The thread runs at the lowest preemptible priority and never yields while
-// sampling: RPMsg (cooperative) preempts it only when Linux sends something, the
-// heartbeat is paused, and the shell (same priority) only runs while capture is
-// stopped. While sampling, control it from Linux with linux/r5cap_ctl (shared memory). Anything that delays a frame by more
-// than half a period is counted by capture.c as a late tick and flags the block.
-// (A k_yield() per block cost a context switch each time: ~1 late frame per 3 blocks
-// above 14,000 frames/s on the board.)
+/*
+ * Capture thread on the R5
+ *
+ * Runs the capture core (fw/capture.c): samples MCP3208 ch0 and ch1 every frame
+ * period into the shared-memory ring at R5CAP_SHM_PHYS, which Linux reads with
+ * linux/r5cap_ring_read (via linux/r5cap_reader.c) or the node's audio module.
+ *
+ * Control: linux/r5cap_ctl writes commands into shared memory (r5cap_control.h),
+ * checked once per block; the shell commands below work while capture is stopped.
+ * Autostart: the bit-banged build starts at AUTOSTART_RATE_HZ; the McSPI build
+ * waits for a start command (board/r5_start.sh first checks MCU_SPI0 is powered:
+ * touching an unpowered module can fault the R5).
+ *
+ * Zephyr shell over RPMsg (/dev/ttyRPMSG0):
+ *   r5cap start [frames_per_s]   (re)start capture; resets the ring
+ *   r5cap stop
+ *   r5cap stats                  ring header: state, blocks, late ticks, ADC errors
+ *   r5cap spiclk <hz>            set the SPI clock (McSPI build; capture stopped)
+ *   r5cap spitest                time conversions, measure the real SPI clock (stopped)
+ *
+ * Frame timing: no timer interrupt. The thread busy-waits on the free-running
+ * 25 MHz MCU_TIMER0 until each frame's scheduled time (next += period, so the
+ * average rate never drifts), optionally with interrupts off (R5CAP_CTL_IRQ_LOCK,
+ * which r5_start.sh uses). Polling starts a frame within a few cycles of its
+ * time; an interrupt's entry latency varies and can be delayed by others.
+ *
+ * The thread runs at the lowest preemptible priority and never yields while
+ * sampling: RPMsg (cooperative) preempts it only when Linux sends something
+ * (not at all with interrupts off), the heartbeat is paused, and the shell
+ * (same priority) only runs while capture is stopped. Anything that delays a
+ * frame by more than half a period is counted as a late tick and flags the
+ * block. (A k_yield() per block cost a context switch each time: ~1 late frame
+ * per 3 blocks above 14,000 frames/s on the board.)
+ */
 #include "capture.h"
 #include "hal_r5_spi.h"
 #include "mcp3208.h"
@@ -67,11 +75,15 @@ static atomic_t capturing = ATOMIC_INIT(0);
 uint32_t R5_icacheStatus(void);   // icache.c
 extern const k_tid_t heartbeat_tid;   // heartbeat.c
 
-// Anything else that wakes up on the R5 while sampling (here: the heartbeat,
-// 10 times a second, plus the timer interrupt for its sleep) delays frames.
-// Measured: ~11 late frames/s at every rate. So pause it while capturing; the
-// ring's writeSeq shows the R5 is alive. With nothing scheduled, the tickless
-// kernel has no timer interrupts at all.
+/**
+ * @brief Suspends (or resumes) the heartbeat thread around a capture
+ * @details Anything else that wakes up on the R5 while sampling (here: the
+ *          heartbeat, 10 times a second, plus the timer interrupt for its sleep)
+ *          delays frames. Measured: ~11 late frames/s at every rate. So pause it
+ *          while capturing; the ring's writeSeq shows the R5 is alive. With
+ *          nothing scheduled, the tickless kernel has no timer interrupts at all.
+ * @param pause true to suspend, false to resume
+ */
 static void pauseBackgroundWork(bool pause)
 {
     if (pause) {
@@ -87,6 +99,9 @@ static volatile struct r5cap_diag *const diag = (struct r5cap_diag *)R5CAP_DIAG_
 static R5CAP_FAST_DATA uint32_t controlSeqSeen = 0;
 static R5CAP_FAST_DATA uint32_t captureFlags = 0;   // R5CAP_CTL_* in effect
 
+/**
+ * @brief Clears the control block, then publishes its magic so Linux can send commands
+ */
 static void controlInit(void)
 {
     control->magic = 0;
@@ -103,12 +118,19 @@ static void controlInit(void)
     control->magic = R5CAP_CONTROL_MAGIC;
 }
 
+/**
+ * @brief Checks whether Linux has written a new command
+ * @return true if control->seq changed since the last command applied
+ */
 static inline bool controlPending(void)
 {
     return control->seq != controlSeqSeen;
 }
 
-// Called with capture stopped: apply a new command from Linux, then acknowledge it
+/**
+ * @brief Applies a new command from Linux, then acknowledges it
+ * @warning Call only with capture stopped (it may change the SPI clock)
+ */
 static void controlApply(void)
 {
     uint32_t seq = control->seq;
@@ -131,6 +153,13 @@ static void controlApply(void)
     control->ackSeq = seq;
 }
 
+/**
+ * @brief The capture thread: waits for a rate, then runs the frame loop until told to stop
+ * @details Outer loop: apply commands, set up the ring (CAPTURE_init), pause
+ *          background work. Hot loop: wait for each frame's scheduled time, flag
+ *          it if it starts more than half a period late, convert it
+ *          (CAPTURE_tick), and once per block check for a new command.
+ */
 R5CAP_FAST_CODE static void captureThread(void *unused1, void *unused2, void *unused3)
 {
     (void)unused1;
@@ -260,11 +289,15 @@ R5CAP_FAST_CODE static void captureThread(void *unused1, void *unused2, void *un
 }
 
 // The capture thread's stack goes in the same fast memory as its variables
-// (R5CAP_FAST_DATA: ATCM on the R5): every call in the hot loop pushes and pops
+// (R5CAP_FAST_DATA: the R5's TCM): every call in the hot loop pushes and pops
 // registers, and in uncached DRAM each of those accesses costs ~150 ns.
 Z_KERNEL_STACK_DEFINE_IN(captureStack, CAPTURE_STACK_SIZE, R5CAP_FAST_DATA);
 static struct k_thread captureThreadData;
 
+/**
+ * @brief Creates the capture thread (idle until a start command)
+ * @return 0 (SYS_INIT convention)
+ */
 static int startCaptureThread(void)
 {
     k_tid_t tid = k_thread_create(&captureThreadData, captureStack,
@@ -277,6 +310,11 @@ static int startCaptureThread(void)
 // After the kernel is up (APPLICATION level); runs once the scheduler starts
 SYS_INIT(startCaptureThread, APPLICATION, 99);
 
+/* Shell commands (work while capture is stopped; while sampling use r5cap_ctl) */
+
+/**
+ * @brief "r5cap start [frames_per_s]": (re)starts capture, resetting the ring
+ */
 static int cmdStart(const struct shell *sh, size_t argc, char **argv)
 {
     long rate = (argc > 1) ? strtol(argv[1], NULL, 10) : DEFAULT_RATE_HZ;
@@ -293,6 +331,9 @@ static int cmdStart(const struct shell *sh, size_t argc, char **argv)
     return 0;
 }
 
+/**
+ * @brief "r5cap stop": stops capture after the current block
+ */
 static int cmdStop(const struct shell *sh, size_t argc, char **argv)
 {
     (void)argc;
@@ -302,6 +343,9 @@ static int cmdStop(const struct shell *sh, size_t argc, char **argv)
     return 0;
 }
 
+/**
+ * @brief "r5cap stats": prints the SPI and cache setup and the ring header
+ */
 static int cmdStats(const struct shell *sh, size_t argc, char **argv)
 {
     (void)argc;
@@ -320,6 +364,10 @@ static int cmdStats(const struct shell *sh, size_t argc, char **argv)
     return 0;
 }
 
+/**
+ * @brief Checks that capture is stopped, printing an error if not
+ * @return true if stopped
+ */
 static bool isStopped(const struct shell *sh)
 {
     if (atomic_get(&requestedRate) != 0 || atomic_get(&capturing)) {
@@ -329,6 +377,9 @@ static bool isStopped(const struct shell *sh)
     return true;
 }
 
+/**
+ * @brief "r5cap spiclk <hz>": sets the SPI clock (rounded by the divider)
+ */
 static int cmdSpiclk(const struct shell *sh, size_t argc, char **argv)
 {
     if (argc < 2 || !isStopped(sh)) {
@@ -344,6 +395,10 @@ static int cmdSpiclk(const struct shell *sh, size_t argc, char **argv)
     return 0;
 }
 
+/**
+ * @brief "r5cap spitest": times conversions on ch0 and ch1 and estimates the
+ *        real SPI clock and the fastest possible frame rate
+ */
 static int cmdSpitest(const struct shell *sh, size_t argc, char **argv)
 {
     (void)argc;

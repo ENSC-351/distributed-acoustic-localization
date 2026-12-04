@@ -1,18 +1,30 @@
-// r5_clock.c: see r5_clock.h
+/*
+ * Tick to CLOCK_REALTIME mapping (see r5_clock.h). The history is a ring of
+ * R5CLOCK_HISTORY points; the rate is fitted from its oldest and newest.
+ */
 #include "r5_clock.h"
 
 #include <stddef.h>
 
+/**
+ * @brief Ring index of the newest history entry
+ */
 static int newestIndex(const struct R5Clock *clock)
 {
     return (clock->next + R5CLOCK_HISTORY - 1) % R5CLOCK_HISTORY;
 }
 
+/**
+ * @brief Ring index of the oldest history entry
+ */
 static int oldestIndex(const struct R5Clock *clock)
 {
     return (clock->count < R5CLOCK_HISTORY) ? 0 : clock->next;
 }
 
+/**
+ * @brief Adds one point to the history, dropping the oldest if it is full
+ */
 static void push(struct R5Clock *clock, uint64_t tick, int64_t ns)
 {
     clock->tick[clock->next] = tick;
@@ -23,6 +35,9 @@ static void push(struct R5Clock *clock, uint64_t tick, int64_t ns)
     }
 }
 
+/**
+ * @brief Empties the history (the fitted rate is kept)
+ */
 static void clear(struct R5Clock *clock)
 {
     clock->count = 0;
@@ -43,7 +58,11 @@ bool R5Clock_isValid(const struct R5Clock *clock)
     return clock->count > 0;
 }
 
-// Fits the rate from the oldest to the newest pair, if far enough apart
+/**
+ * @brief Fits the rate from the oldest to the newest pair
+ * @details Only once they are at least R5CLOCK_MIN_FIT_S apart, and only if the
+ *          result is within R5CLOCK_MAX_RATE_ERROR of nominal.
+ */
 static void fitRate(struct R5Clock *clock)
 {
     int o = oldestIndex(clock), n = newestIndex(clock);
