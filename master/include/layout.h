@@ -2,8 +2,9 @@
  * @file layout.h
  * @author Madden Wynans
  * @brief Where the nodes sit: an equilateral triangle, every node facing the centre
- * @details Map coordinates are metres with the origin at the triangle's centre,
- *          x right, y up. Angles on the map are degrees counter-clockwise from +x.
+ * @details Map coordinates are metres (any origin; the GUI centres the map on the nodes),
+ *          x right, y up (the built-in triangle sits LAYOUT_MARGIN_M
+ *          up and right of the origin). Angles on the map are degrees counter-clockwise from +x.
  *
  *          Node 1 is at the top, then 2 (bottom left) and 3 (bottom right).
  *          A node's heading is its broadside direction (straight out of the
@@ -22,6 +23,7 @@
 #include <stdint.h>
 
 #define LAYOUT_MAX_NODES 8   // most nodes a layout file can list
+#define LAYOUT_MARGIN_M 0.5f  // built-in triangle only: gap from the origin to its bottom-left node
 #define LAYOUT_SIDE_M 2.0f  // built-in triangle only: distance between nodes (use a layout file for the real setup)
 
 /**

@@ -86,20 +86,21 @@ not depend on the node clocks.
 `web-gui`: its own `Stop` module and `sigaction`, `Dashboard_init`, `Fusion_init`, `UDP_init`,
 optional `--demo`.
 
-Proposed single `main.c` (start in this order, stop in reverse):
+**Done and final:** the single `main.c` is `master/src/main.c` on `main`.
+It starts the modules in this order and stops them in reverse:
 ```
 Shutdown_init()          // first: blocks SIGINT/SIGTERM for every later thread
-EventBuffer_init()
-Dashboard_init(isDemo) + node poses from Layout
+Dashboard_init() + node poses from Layout
 Fusion_init()
+EventBuffer_init()
 Localizer_init()         // takes from EventBuffer, gives to Fusion
 NetServer_init(port)     // starts adding events
 UDP_init()               // web GUI; its "stop" command calls Shutdown_request()
-if --demo: DemoSource_init()
+if --demo: DemoSource_setEnabled(true)   // the web GUI's Demo/Live switch changes it later
 Shutdown_waitForRequest()
 ... cleanup in reverse ...
 ```
-Usage would become `master [port] [--demo]`. Madden can do this merge; say if you'd rather.
+Usage is `master [port] [--layout <file>] [--demo]`.
 
 ## 5. Node placement (for the real triangle)
 

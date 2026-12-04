@@ -4,8 +4,9 @@
 // Usage: master [port] [--layout <file>] [--demo]
 //   port      TCP port the nodes connect to (default PROTO_PORT)
 //   --layout  node IDs, positions and facings (master/layout.example.txt);
-//             without it, nodes 1-3 in a 2 m triangle facing the centre
-//   --demo    also make up a fake sound every few seconds (no nodes needed)
+//             without it, nodes 2-4 in a 2 m triangle facing the centre
+//   --demo    start on made-up sounds instead of the live nodes (no nodes
+//             needed); the web GUI's Demo/Live switch changes it at any time
 //
 // Data flow:
 //   netServer --EventBuffer--> localizer --> fusion --> dashboard --> UDP (web GUI)
@@ -68,7 +69,7 @@ int main(int argc, char *argv[])
 		const LayoutNode *node = Layout_getByIndex(i);
 		printf("Node %u at (%.2f, %.2f) m, facing %.0f deg\n", node->id, node->x, node->y, node->headingDeg);
 	}
-	Dashboard_init(isDemo);
+	Dashboard_init(false);
 	for (int i = 0; i < Layout_count(); i++) {
 		const LayoutNode *node = Layout_getByIndex(i);
 		Dashboard_setNodePose(node->id, node->x, node->y, node->headingDeg);
@@ -81,10 +82,10 @@ int main(int argc, char *argv[])
 	NetServer_init(port);
 	UDP_init();               // web GUI; its "stop" command calls Shutdown_request()
 	if (isDemo) {
-		DemoSource_init();
+		DemoSource_setEnabled(true);
 	}
-	printf("Master running%s: nodes on TCP port %u, web GUI data on UDP port %d. Ctrl+C to stop.\n",
-	       isDemo ? " with demo data" : "", port, UDP_PORT);
+	printf("Master running with %s data: nodes on TCP port %u, web GUI data on UDP port %d. Ctrl+C to stop.\n",
+	       isDemo ? "demo" : "live", port, UDP_PORT);
 
 	Shutdown_waitForRequest();
 	printf("Master stopping.\n");

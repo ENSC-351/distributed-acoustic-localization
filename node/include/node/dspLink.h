@@ -1,9 +1,10 @@
 // dspLink.h
 // DSP link module: how the networking gets results from the DSP.
-// PLACEHOLDER: we haven't agreed on the DSP to networking interface yet, so
-// fakeDsp.c makes up events for now. The networking only touches the DSP
-// through these functions, so the real version shouldn't need any changes
-// in netClient.c.
+// This interface is final. dspLink.c is the real version: it runs capture,
+// detection and estimation on its own thread and queues each direction.
+// fakeDsp.c implements the same functions with made-up events, for networking
+// tests without microphones (build with -DNODE_FAKE_DSP=ON).
+// The networking only touches the DSP through these functions.
 // Apart from init and cleanup, only the networking thread calls these.
 
 #ifndef DSP_LINK_H
@@ -25,9 +26,9 @@ uint8_t DspLink_getMicCount(void);
 // to fill in.
 bool DspLink_takeEvent(struct proto_event *pEvent);
 
-// True if the DSP has made progress since the last call. The DSP side will
-// count captured buffers (not events, since events are rare), so this is
-// true if that counter moved.
+// True if the DSP has made progress since the last call. The DSP counts the
+// audio blocks it has processed (not events, since events are rare), so this
+// is true if that counter moved.
 bool DspLink_isDspAlive(void);
 
 // Events the DSP has had to drop since it started (because nobody took them

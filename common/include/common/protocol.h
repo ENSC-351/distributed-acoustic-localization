@@ -1,10 +1,8 @@
-// Node to master wire protocol (draft v0.1)
+// Node to master wire protocol (version 1)
 //
 // Every message is a 12-byte header followed by a payload of payload_len
 // bytes. All fields are big-endian (network byte order) and are packed one at
 // a time by the functions below. Raw structs are never sent.
-//
-// Values marked PROPOSED have not been agreed on yet.
 #ifndef COMMON_PROTOCOL_H
 #define COMMON_PROTOCOL_H
 
@@ -12,15 +10,15 @@
 #include <stdint.h>
 
 #define PROTO_VERSION       1
-#define PROTO_MAGIC         0x534C  // PROPOSED
-#define PROTO_PORT          35100   // PROPOSED
-#define PROTO_MAX_PAYLOAD   1024    // PROPOSED
+#define PROTO_MAGIC         0x534C  // "SL"
+#define PROTO_PORT          35100
+#define PROTO_MAX_PAYLOAD   1024
 #define PROTO_MASTER_ID     0       // node_id used by the master
 
 // Timing (milliseconds)
-#define PROTO_HEARTBEAT_MS  1000    // PROPOSED: node sends HEARTBEAT after this long idle
-#define PROTO_TIMEOUT_MS    3000    // PROPOSED: master drops a node after this long silent
-#define PROTO_RECONNECT_MS  1000    // PROPOSED: node retries the connection this often
+#define PROTO_HEARTBEAT_MS  1000    // node sends HEARTBEAT after this long idle
+#define PROTO_TIMEOUT_MS    3000    // master drops a node after this long silent
+#define PROTO_RECONNECT_MS  1000    // node retries the connection this often
 
 // Packed sizes in bytes (payload sizes exclude the header)
 #define PROTO_HEADER_LEN    12

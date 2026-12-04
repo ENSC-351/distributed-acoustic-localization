@@ -1,0 +1,13 @@
+# Node layout for the master: master --layout layout.txt
+# One node per line:  <node ID>  <x m>  <y m>  <heading deg>
+#   x, y     where the node sits on the floor plan, in metres from the
+#            bottom-left corner (0, 0); keep them 0 or more
+#   heading  the direction the node faces (its theta = 0), in degrees
+#            counter-clockwise from +x. Mount each node with mic B on its
+#            right when looking along this direction.
+# Node IDs are the ones each node was started with (install_node_service.sh).
+#
+# Measured setup (cm converted to m)
+2   0.135   0.660   328.9  # Beagle 19   (13.5, 66) cm
+3   0.100   0.130    46.6  # Beagle NIL  (10, 13) cm
+4   0.663   0.383   180.0  # Beagle 24   (66.3, 38.3) cm

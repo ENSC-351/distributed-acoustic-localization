@@ -3,21 +3,17 @@
 
 #include <stdint.h>
 
-// Client networking module:
-// The client attempts to reconnect every second and events are dropped while it
-// is disconnected.
-// If the client is initialized with a duplicate Id, it may call
-// Shutdown_request() on itself, ending the whole program.
+// Network client: keeps a TCP connection to the master and sends it the DSP's
+// events. While disconnected it retries every second and drops events.
+// If another node has the same ID, it calls Shutdown_request() (ending the
+// whole program).
 
-// Initialize networking.
-// Only one net client should run per node.
-// nodeId should be unique to the node in the network, MasterIp is the IP addr
-// of the master node, port should be agreeed upon.
+// Starts the networking thread (only one per node). nodeId must be unique and
+// port must match the master's. Exits if pMasterIp isn't a valid IPv4 address.
 void NetClient_init(uint16_t nodeId, const char *pMasterIp, uint16_t port);
 
-// Shuts down the networking thread.
-// If the node is connected, it says BYE to the master first so the master
-// doesn't have to wait for a timeout.
+// Stops the networking thread, saying BYE first if connected so the master
+// doesn't wait for a timeout.
 void NetClient_cleanup(void);
 
 #endif

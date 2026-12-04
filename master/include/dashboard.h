@@ -54,6 +54,19 @@ void Dashboard_init(bool isDemo);
 void Dashboard_cleanup(void);
 
 /**
+ * @brief Switches between demo and live data
+ * @details Forgets the recent fixes and each node's event counts, so sounds
+ *          from the two sources never mix on the page. Node positions and
+ *          real link states are kept. In demo mode every node shows as up.
+ */
+void Dashboard_setDemo(bool isDemo);
+
+/**
+ * @brief true while the page is showing demo data
+ */
+bool Dashboard_isDemo(void);
+
+/**
  * @brief Adds a node or updates where it is placed
  * @param headingDeg node broadside direction, degrees CCW from +x
  * @return false if the table is full or nodeId is 0
