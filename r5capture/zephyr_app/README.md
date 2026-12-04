@@ -8,7 +8,7 @@ a heartbeat (`src/heartbeat.c`) and a timer-driver workaround (`src/timer_fix.c`
 - RPMsg + Zephyr shell over `/dev/ttyRPMSG0`: `kernel uptime`, `kernel thread list`,
   `r5cap` (heartbeat), `r5timer` (system timer registers).
 - Tested on Madden's board (TI kernel 6.1.83): loads and runs; stop needs the shutdown
-  handshake there (see `../CONTEXT.md`).
+  handshake there.
 
 ## Build (Zephyr 4.5.0 needs CMake >= 3.28 and Python >= 3.12)
 

@@ -2,7 +2,6 @@
 
 Everything needed to get a Beagle running as the master on the project switch (the nodes' version is `node/board-setup.md`).
 It assumes the BeagleBoard Debian Trixie image and the IPs from the network plan (master 192.168.10.1, nodes 192.168.10.11 to .14).
-`documentation/time-sync.md` in the design docs explains why each chrony setting is there.
 
 ## 1. Get the Board Online
 
@@ -93,7 +92,7 @@ It still follows the internet servers whenever it's online, and the static addre
 
 ## Logging In Without a Password
 
-`ssh` can't ask for a password without a terminal, so scripts (and the `!` commands in Claude Code) fail with `Permission denied`.
+`ssh` can't ask for a password without a terminal, so scripts fail with `Permission denied`.
 Copy a key to each board once from the laptop:
 
 ```sh

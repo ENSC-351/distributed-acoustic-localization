@@ -1,4 +1,4 @@
-// AudioCapture: the Linux reserved-core sampler (see audio/CONTEXT.md), and
+// AudioCapture: the Linux reserved-core sampler (see audio/README.md), and
 // the dispatch to the R5 backend (audio_capture_r5.c). While the R5 backend
 // is active, every public function forwards to it.
 

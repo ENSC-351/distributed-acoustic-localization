@@ -8,7 +8,7 @@
 //    logged when they change
 //  - a HELLO with the wrong protocol version gets PROTO_HELLO_VERSION
 //  - event_id gaps are NOT checked: the node counts windows it chose not to
-//    send, so a gap is normal (master/LOCALIZER_HANDOFF.md)
+//    send, so a gap is normal
 
 #include "master/netServer.h"
 #include "master/eventBuffer.h"

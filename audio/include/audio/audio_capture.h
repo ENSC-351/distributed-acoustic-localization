@@ -5,10 +5,10 @@
  *
  * Two backends with the same API (AudioCapture_Config.backend):
  *   - R5: the MCU R5F core samples the ADC and Linux reads its shared-memory
- *     ring (r5capture/SAMPLING_CONTEXT.md). Start the firmware first
+ *     ring (see r5capture/README.md). Start the firmware first
  *     (r5capture/board/r5_start.sh). Needs root (/dev/mem). The R5 sets the
  *     channels, block size and rate; the matching config fields are ignored.
- *   - LINUX: the reserved-core sampler (see audio/CONTEXT.md). Needs hardware
+ *   - LINUX: the reserved-core sampler (see audio/README.md). Needs hardware
  *     SPI and a CPU core reserved with isolcpus= (see overlays/README.md).
  * AUTO (the default) uses the R5 if its ring is running, otherwise LINUX.
  * The Linux sampler is never started while the R5 is sampling (both would

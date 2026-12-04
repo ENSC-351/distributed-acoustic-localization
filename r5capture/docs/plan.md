@@ -5,7 +5,7 @@ at the first phase that fails without a workaround; Joey's Linux sampler stays
 the working path the whole time.
 
 Status (2026-11-24): Phase 0 done. Phase 1: T1.1 passes with TI's prebuilt Zephyr firmware;
-T1.2 fails until our firmware answers the shutdown request. Details: [handoff-joey.md](handoff-joey.md).
+T1.2 fails until our firmware answers the shutdown request.
 
 | Phase | Where | Result | Blocked on |
 |---|---|---|---|
@@ -89,9 +89,8 @@ Exit: T6.1 to T6.3.
 
 ## Open questions
 
-Answers so far (from `board/board_info.sh` and TI's firmware on the board) are in
-[handoff-joey.md](handoff-joey.md#what-the-board-told-us): **1** Zephyr (board target
-`beagley_ai` J722S R5 MCU, Zephyr 3.6.99); **2** MCU R5F = remoteproc2, MAIN R5F = remoteproc4;
+Answers so far (from `board/board_info.sh` and TI's firmware on the board): **1** Zephyr
+(board target `beagley_ai` J722S R5 MCU, Zephyr 3.6.99); **2** MCU R5F = remoteproc2, MAIN R5F = remoteproc4;
 **3** remoteproc at runtime, MCU R5F regions at `0xA1000000` (1 MB) and `0xA1100000` (15 MB);
 **4** MCU pads 0/2/3/4, likely MCU_SPI0 (to confirm for the J722S). Still open: 5, 6, 7.
 

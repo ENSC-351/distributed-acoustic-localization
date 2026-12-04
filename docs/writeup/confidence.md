@@ -215,7 +215,7 @@ What does **not** cancel:
 
 ### E1: Real claps, 6.5 cm (Madden's node, marked angles, 2026-11-28)
 
-Recording `marks_002638` (in `data/recordings/claps_marks_madden_2026-11-28.npz`); labels
+Recording `marks_002638`; labels
 flipped (the tape marks were mirrored), effective spacing 4.6 cm.
 
 | | Value |
@@ -263,7 +263,7 @@ the synthetic white burst (80 % above 2.64 kHz) scores lower (E3).
 
 ### E4: Real claps, 27 cm (Joey's node, 2026-11-26)
 
-Recording `claps_232349` (in `data/recordings/claps_joey_2026-11-26.npz`): 3 claps on the
+Recording `claps_232349`: 3 claps on the
 mic A side, 3 on the mic B side, 3 in front. Amplifiers clipped on every clap.
 
 | Time (s) | Clap | Status | θ | Confidence | Peak/RMS |
@@ -389,5 +389,4 @@ python3 tools/confidence_check.py /tmp/pipeline_cli synth tone 2 0.065
 python3 tools/confidence_check.py /tmp/pipeline_cli synth clap 2 0.065 -3
 python3 tools/confidence_check.py /tmp/pipeline_cli synth clap 9 0.27
 ```
-The WAV files are on the NFS share (`myApps/integration/`); the same recordings are in
-`data/recordings/*.npz`.
+The WAV files are on the NFS share (`myApps/integration/`).

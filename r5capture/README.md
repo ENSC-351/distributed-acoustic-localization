@@ -35,12 +35,12 @@ r5capture/
   linux/                   Linux reader for the ring; later the AudioCapture backend [done, tested]
   test/                    PC unit tests with simulated hardware; make test / board  [done]
   board/                   scripts run on the BeagleY-AI
-  docs/                    design, plan, test plan, handoff, raw board results
+  docs/                    design, plan, test plan, raw board results
 ```
 
 ## Status (2026-11-24)
 
-**Latest status and next steps: [SAMPLING_CONTEXT.md](SAMPLING_CONTEXT.md).** Phase 1 now passes on kernel 7.2.8
+Phase 1 now passes on kernel 7.2.8
 (see [zephyr/README.md](zephyr/README.md)). The list below is the earlier status.
 
 - **Phase 0 done:** shared-memory contract, MCP3208 encoding, capture core and Linux reader,
@@ -48,6 +48,6 @@ r5capture/
 - **Phase 1 half done:** the MCU R5F (remoteproc2) runs TI's prebuilt Zephyr firmware loaded
   at runtime, and talks to Linux over RPMsg (T1.1 pass). Stop/reload without a reboot fails
   with that firmware (T1.2): it doesn't answer TI's shutdown request.
-- Full write-up of results and board findings: [docs/handoff-joey.md](docs/handoff-joey.md).
+- Full write-up: [../docs/writeup/r5-sampling.md](../docs/writeup/r5-sampling.md); raw board results: [docs/results/](docs/results/).
 - Joey's Linux sampler (`audio/`) stays the working path until the R5 path passes every test
   in [docs/test-plan.md](docs/test-plan.md).

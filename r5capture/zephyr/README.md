@@ -1,7 +1,7 @@
 # Zephyr firmware for the MCU R5F
 
 Status (2026-11-24): `heartbeat/` passes T1.1 and T1.2 (10/10 restarts without a
-reboot) on kernel 7.2.8-arm64-k3-r18. Memory and remoteproc details: `../docs/handoff-joey.md`.
+reboot) on kernel 7.2.8-arm64-k3-r18.
 
 ## Build (on the VM)
 

@@ -1,7 +1,5 @@
 # Audio library (Linux reserved-core version)
 
-Background, measurements and what comes next: [CONTEXT.md](CONTEXT.md).
-
 Samples the node's two microphones through the MCP3208 ADC as fast as the
 hardware allows, and hands the raw samples to any code that needs them
 (localization, level meter, recording).

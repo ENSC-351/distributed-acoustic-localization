@@ -325,7 +325,7 @@ still in the history (`git show 1d843eb`) if it's needed later.
 | `run_triangle_sim.sh` | 3 nodes + master end to end on synthetic sounds |
 | `DSP_REPLAY=file ./node …` | Node runs on a recording instead of the mics |
 
-About 9,000 host test checks in total across the project. Recordings: `data/recordings/`.
+About 9,000 host test checks in total across the project.
 
 ## 10. Text for the report
 

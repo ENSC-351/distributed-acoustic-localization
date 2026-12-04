@@ -3,7 +3,6 @@
 Everything needed to get a Beagle running as a node on the project switch (the master's version is `master/board-setup.md`).
 It was written on the BeagleBoard Debian Trixie image (step 7 covers boards on Debian 12).
 It uses the IPs from the network plan (master 192.168.10.1, nodes 192.168.10.11 to .14).
-`documentation/time-sync.md` in the design docs explains why each chrony setting is there.
 
 ## 0. Log In From the Laptop
 
@@ -134,8 +133,6 @@ cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE=aarch64-toolchain.cmake
 cmake --build build
 python3 dsp/tools/make_replay.py replay.csv
 ```
-
-`./build.sh` does the same build inside the podman container, and copies `node` to the NFS share.
 
 Copy both to the node (or use the NFS share if it's mounted) and point the node at the master:
 
