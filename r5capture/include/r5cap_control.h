@@ -1,16 +1,22 @@
-// r5cap_control.h
-// Linux -> R5 control of the capture firmware through shared memory, so starting,
-// stopping and changing the SPI clock never needs the R5's shell (which shares the
-// CPU with the capture loop, and whose RPMsg tty can block a script).
-//
-// Lives in the heartbeat page (last 4 KB of the r5capture region).
-// Protocol:
-//   R5 at boot:  clear everything, barrier, magic = R5CAP_CONTROL_MAGIC
-//   Linux:       wait for magic; write rateHz, spiHz, flags; barrier; seq = seq + 1
-//   R5:          notices seq changed (once per block while sampling, every 10 ms
-//                when idle); stops, applies the clock (if spiHz != 0), starts at
-//                rateHz (0 = stay stopped); writes ackSpiHz; barrier; ackSeq = seq
-//   Linux:       waits until ackSeq == seq
+/**
+ * @file r5cap_control.h
+ * @brief Linux-to-R5 control, diagnostics and crash record, all in shared memory
+ * @details Starting, stopping and changing the SPI clock never need the R5's
+ *          shell, which shares the CPU with the capture loop, can't run while
+ *          interrupts are off, and whose RPMsg tty can block a script.
+ *
+ *          Lives in the heartbeat page (last 4 KB of the r5capture region).
+ *          Protocol:
+ *          @code
+ *            R5 at boot:  clear everything, barrier, magic = R5CAP_CONTROL_MAGIC
+ *            Linux:       wait for magic; write rateHz, spiHz, flags; barrier; seq = seq + 1
+ *            R5:          notices seq changed (once per block while sampling, every 10 ms
+ *                         when idle); stops, applies the clock (if spiHz != 0), starts at
+ *                         rateHz (0 = stay stopped); writes ackSpiHz; barrier; ackSeq = seq
+ *            Linux:       waits until ackSeq == seq
+ *          @endcode
+ *          linux/r5cap_ctl.c is the Linux side.
+ */
 #ifndef R5CAP_CONTROL_H
 #define R5CAP_CONTROL_H
 
@@ -20,6 +26,7 @@
 #define R5CAP_CONTROL_PHYS (R5CAP_HEARTBEAT_PHYS + 0x100u)
 #define R5CAP_CONTROL_MAGIC 0x4C544335u   // "5CTL"
 
+/** Command block: Linux writes a request, the R5 acknowledges it */
 struct r5cap_control {
     volatile uint32_t magic;      // set by the R5 once it accepts commands
     volatile uint32_t seq;        // Linux: +1 per command
@@ -36,11 +43,11 @@ struct r5cap_control {
 #define R5CAP_CTL_PROFILE (1u << 1)    // time each part of a frame (first R5CAP_PROFILE_FRAMES frames)
 #define R5CAP_PROFILE_FRAMES 8192
 
-// Diagnostics written by the R5 while sampling (reset at each start): how late the
-// frame loop gets, and when, to find what delays it.
+// Diagnostics written by the R5 while sampling (reset at each start)
 #define R5CAP_DIAG_PHYS (R5CAP_CONTROL_PHYS + 0x100u)
 #define R5CAP_DIAG_EVENTS 32
 
+/** How late the frame loop gets, and when, to find what delays it */
 struct r5cap_diag {
     volatile uint32_t lateEvents;          // frames that started > half a period late
     volatile uint32_t maxOvershootTicks;   // worst lateness of a frame start, in timer ticks
@@ -58,11 +65,15 @@ struct r5cap_diag {
     volatile uint32_t profMaxTickTicks;   // longest CAPTURE_tick()
 };
 
-// Written by the R5's fatal-error handler (zephyr_app/src/fatal.c) when the firmware
-// crashes, so Linux can see why even though the R5 has stopped. Cleared at boot.
+// Crash record (see struct r5cap_crash)
 #define R5CAP_CRASH_PHYS (R5CAP_HEARTBEAT_PHYS + 0x800u)
 #define R5CAP_CRASH_MAGIC 0x48535243u   // "CRSH"
 
+/**
+ * Written by the R5's fatal-error handler (zephyr_app/src/fatal.c) when the
+ * firmware crashes, so Linux can see why even though the R5 has stopped
+ * (r5cap_ctl crash). Cleared at boot.
+ */
 struct r5cap_crash {
     volatile uint32_t magic;    // R5CAP_CRASH_MAGIC once a crash was recorded, 0 at boot
     volatile uint32_t reason;   // Zephyr K_ERR_* reason

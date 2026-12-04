@@ -1,8 +1,11 @@
-// r5cap_stream.h
-// Wire format of linux/r5cap_stream.c (little-endian, as the board and PCs are).
-// On connect: one r5cap_stream_header. Then, per block: one r5cap_stream_block
-// followed by numChannels * blockFrames uint16_t samples, frame by frame.
-// tools/live_spectrum.py reads this; keep the two in step.
+/**
+ * @file r5cap_stream.h
+ * @brief Wire format of the TCP sample stream (linux/r5cap_stream.c)
+ * @details Little-endian, as the board and PCs are. On connect: one
+ *          r5cap_stream_header. Then, per block: one r5cap_stream_block
+ *          followed by numChannels * blockFrames uint16_t samples, frame by frame.
+ * @warning tools/live_spectrum.py reads this format; keep the two in step.
+ */
 #ifndef R5CAP_STREAM_H
 #define R5CAP_STREAM_H
 
@@ -12,6 +15,7 @@
 #define R5CAP_STREAM_VERSION 1u
 #define R5CAP_STREAM_PORT 35200
 
+/** Sent once per connection */
 struct r5cap_stream_header {
     uint32_t magic;
     uint32_t version;
@@ -23,6 +27,7 @@ struct r5cap_stream_header {
     uint32_t reserved;
 };
 
+/** Sent before each block's samples */
 struct r5cap_stream_block {
     uint32_t blockNumber;
     uint32_t flags;                // R5CAP_BLOCK_*

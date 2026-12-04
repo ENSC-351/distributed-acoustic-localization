@@ -1,4 +1,10 @@
-// Shared between the heartbeat firmware and its Linux reader
+/**
+ * @file heartbeat.h
+ * @brief Heartbeat shared between the standalone heartbeat firmware (heartbeat/)
+ *        and its Linux reader (heartbeat_read.c)
+ * @details First bring-up test of the MCU R5F. The capture firmware has its own
+ *          heartbeat (include/r5cap_heartbeat.h).
+ */
 #ifndef R5_HEARTBEAT_H
 #define R5_HEARTBEAT_H
 
@@ -9,6 +15,7 @@
 #define R5_HEARTBEAT_MAGIC 0x54414548u   // "HEAT"
 #define R5_HEARTBEAT_PERIOD_MS 10
 
+/** Written by the firmware every R5_HEARTBEAT_PERIOD_MS */
 struct r5_heartbeat {
 	uint32_t magic;
 	uint32_t boots;

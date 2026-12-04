@@ -1,5 +1,6 @@
-// test_mcp3208.c
-// T0.1: MCP3208 command encoding and result decoding. Runs on the PC.
+/*
+ * T0.1: MCP3208 command encoding and result decoding. Runs on the PC.
+ */
 #include "mcp3208.h"
 #include <stdio.h>
 

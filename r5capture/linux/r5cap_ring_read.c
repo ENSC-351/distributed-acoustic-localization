@@ -1,13 +1,14 @@
-// r5cap_ring_read.c
-// Reads the R5's capture ring (zephyr_app firmware) through /dev/mem for N
-// seconds and writes the same output as adc_record, so tools/analyze_recording.py
-// handles both and the two sampling paths can be compared directly.
-//
-// Usage on the BeagleY-AI (root for /dev/mem; the redirections run as you):
-//   sudo ./r5cap_ring_read 10 > r5.wav 2> r5.txt
-// r5.wav: 2 channels, 16-bit raw ADC counts, sample rate = the R5's frame rate.
-// r5.txt: setup, ring statistics, ch1_offset_frames (mic-to-mic skew in frames),
-//         and one "block,..." line per block (times from the R5's own timer).
+/*
+ * Reads the R5's capture ring (zephyr_app firmware) through /dev/mem for N
+ * seconds and writes the same output as adc_record, so tools/analyze_recording.py
+ * handles both and the two sampling paths can be compared directly.
+ *
+ * Usage on the BeagleY-AI (root for /dev/mem; the redirections run as you):
+ *   sudo ./r5cap_ring_read 10 > r5.wav 2> r5.txt
+ * r5.wav: 2 channels, 16-bit raw ADC counts, sample rate = the R5's frame rate.
+ * r5.txt: setup, ring statistics, ch1_offset_frames (mic-to-mic skew in frames),
+ *         and one "block,..." line per block (times from the R5's own timer).
+ */
 #include "r5cap_heartbeat.h"
 #include "r5cap_reader.h"
 #include "r5cap_shared.h"
@@ -24,6 +25,9 @@
 #define WAV_HEADER_BYTES 44
 #define NUM_CHANNELS 2
 
+/**
+ * @brief Reads CLOCK_MONOTONIC in nanoseconds
+ */
 static int64_t nowNs(void)
 {
     struct timespec t;
@@ -31,6 +35,9 @@ static int64_t nowNs(void)
     return (int64_t)t.tv_sec * NS_PER_S + t.tv_nsec;
 }
 
+/**
+ * @brief Writes value as a little-endian integer of bytes bytes (for the WAV header)
+ */
 static void putLe(uint8_t *p, uint32_t value, int bytes)
 {
     for (int i = 0; i < bytes; i++) {

@@ -1,3 +1,4 @@
+// detector.c
 // Streaming impact detector: see dsp/detector.h for the rules it follows.
 //
 // Frames are processed one at a time, in order. For each frame:
@@ -110,6 +111,7 @@ static void reset_energy(struct dsp_detector *det)
     det->energy_count = 0;
 }
 
+// Installs a noise model and arms the trigger
 static void set_noise_internal(struct dsp_detector *det, const struct dsp_detector_noise *noise)
 {
     det->noise = *noise;
@@ -179,6 +181,7 @@ static struct out_slot *claim_slot(struct dsp_detector *det)
     return &det->slots[idx];
 }
 
+// The window last returned by dsp_detector_next() may now be reused
 static void release_taken(struct dsp_detector *det)
 {
     det->taken_valid = false;
@@ -274,6 +277,7 @@ static void start_segment(struct dsp_detector *det)
     }
 }
 
+// One frame through steps 1-4 above (or into the calibration buffer)
 static void process_frame(struct dsp_detector *det, double a, double b)
 {
     uint64_t i = det->pos;
@@ -344,6 +348,8 @@ static void process_frame(struct dsp_detector *det, double a, double b)
     det->num_pending = kept;
 }
 
+// Takes a block's timing; a discontinuity starts a new segment. Returns false
+// for an empty or bad block.
 static bool begin_block(struct dsp_detector *det, size_t num_frames, const struct dsp_detector_block *block)
 {
     release_taken(det);
@@ -361,6 +367,7 @@ static bool begin_block(struct dsp_detector *det, size_t num_frames, const struc
 
 // A block with untrustworthy timing: its frames are counted but not used,
 // and it ends the segment
+// A block with untrustworthy timing: count its frames but don't use them
 static void skip_disturbed(struct dsp_detector *det, size_t num_frames)
 {
     det->ever_started = true;

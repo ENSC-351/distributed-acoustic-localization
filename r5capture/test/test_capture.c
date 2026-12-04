@@ -1,6 +1,7 @@
-// test_capture.c
-// The capture core on its own, driven by the simulated hardware (hal_sim):
-// init checks, block filling and publishing, late ticks (T0.5), ADC errors, stop.
+/*
+ * The capture core on its own, driven by the simulated hardware (hal_sim):
+ * init checks, block filling and publishing, late ticks (T0.5), ADC errors, stop.
+ */
 #include "capture.h"
 #include "hal_sim.h"
 #include "test_check.h"

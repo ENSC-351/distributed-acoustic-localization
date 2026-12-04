@@ -1,8 +1,9 @@
-// r5cap_status.c
-// Prints the R5 capture ring's header counters from Linux (through /dev/mem),
-// without disturbing the R5 (asking its shell would steal CPU from sampling).
-// Usage on the BeagleY-AI:  sudo ./r5cap_status
-// Output, one line:  state=<n> writeSeq=<n> lateTicks=<n> adcErrors=<n> period=<ticks> tickHz=<hz>
+/*
+ * Prints the R5 capture ring's header counters from Linux (through /dev/mem),
+ * without disturbing the R5 (asking its shell would steal CPU from sampling).
+ * Usage on the BeagleY-AI:  sudo ./r5cap_status
+ * Output, one line:  state=<n> writeSeq=<n> lateTicks=<n> adcErrors=<n> period=<ticks> tickHz=<hz>
+ */
 #include "r5cap_heartbeat.h"
 #include "r5cap_shared.h"
 #include <fcntl.h>

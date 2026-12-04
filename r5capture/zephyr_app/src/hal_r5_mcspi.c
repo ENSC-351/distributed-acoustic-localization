@@ -1,21 +1,25 @@
-// hal_r5_mcspi.c
-// R5HAL_spiTransfer() for fw/r5_hal.h using the MCU_SPI0 hardware controller
-// (build option R5CAP_SPI=mcspi, the default). The controller shifts the bits,
-// so a conversion costs ~5 register accesses instead of ~150 when bit-banging.
-//
-// Board requirements (board/setup_mcspi_overlay.sh, board/mcspi_power_on.sh):
-//   - Linux boots with Joey's MCU_SPI0 overlay: the ADC pads are muxed to MCU_SPI0
-//     (D0 = MOSI out, D1 = MISO in) instead of GPIO.
-//   - Linux keeps MCU_SPI0 powered and clocked (power/control = "on"). Touching an
-//     unpowered module can fault the R5, so the board script checks this first.
-//   - Linux must not use the SPI device while the R5 samples.
-//
-// MCP3208 word: the 3-byte command from fw/mcp3208.c starts with 5 zero bits,
-// which the ADC ignores (nothing happens before the start bit). So the 24-bit
-// transfer is sent as one 19-bit word, the minimum for a conversion: same
-// result bits in the same positions, 21 % fewer clocks.
-//
-// Register map and bit fields: Zephyr's drivers/spi/spi_omap_mcspi.c.
+/*
+ * R5HAL_spiTransfer() for fw/r5_hal.h using the MCU_SPI0 hardware controller
+ * (build option R5CAP_SPI=mcspi, the default). The controller shifts the bits,
+ * so a conversion costs ~5 register accesses instead of ~150 when bit-banging.
+ *
+ * Board requirements (board/setup_mcspi_overlay.sh, board/mcspi_power_on.sh):
+ *   - Linux boots with Joey's MCU_SPI0 overlay: the ADC pads are muxed to MCU_SPI0
+ *     (D0 = MOSI out, D1 = MISO in) instead of GPIO.
+ *   - Linux keeps MCU_SPI0 powered and clocked (power/control = "on"). Touching an
+ *     unpowered module can fault the R5, so the board script checks this first.
+ *   - Linux must not use the SPI device while the R5 samples.
+ *
+ * MCP3208 word: the 3-byte command from fw/mcp3208.c starts with 5 zero bits,
+ * which the ADC ignores (nothing happens before the start bit). So the 24-bit
+ * transfer is sent as one 19-bit word, the minimum for a conversion: same
+ * result bits in the same positions, 21 % fewer clocks.
+ *
+ * Chip select is driven by hand (FORCE bit), so the code also enforces the
+ * MCP3208's minimum CS-high time between conversions.
+ *
+ * Register map and bit fields: Zephyr's drivers/spi/spi_omap_mcspi.c.
+ */
 #include "hal_r5_spi.h"
 #include "r5_hal.h"
 #include "r5cap_fastmem.h"
@@ -78,9 +82,9 @@ R5CAP_FAST_DATA volatile bool r5spiProfileOn = false;
 R5CAP_FAST_DATA uint32_t r5spiProfileTicks = 0;
 R5CAP_FAST_DATA uint32_t r5spiProfileShiftTicks = 0;
 
-static R5CAP_FAST_DATA bool isReady = false;
+static R5CAP_FAST_DATA bool isReady = false;   // controller reset and configured (init() done)
 static R5CAP_FAST_DATA uint32_t chconf = 0;   // CH0CONF without FORCE (kept here to avoid read-modify-write)
-static R5CAP_FAST_DATA uint32_t clockHz = 0;
+static R5CAP_FAST_DATA uint32_t clockHz = 0;   // SPI clock actually set (0 = not set yet)
 static R5CAP_FAST_DATA uint64_t csHighTick = 0;   // when CS last went high
 
 const char *R5SPI_name(void)
@@ -88,7 +92,10 @@ const char *R5SPI_name(void)
     return "mcspi";
 }
 
-// Program the divider: SPI clock = MCSPI_REF_HZ / ratio (granularity 1)
+/**
+ * @brief Programs the divider: SPI clock = MCSPI_REF_HZ / ratio (granularity 1)
+ * @param hz Requested clock; rounded down to the nearest one the divider can make
+ */
 static void applyClock(uint32_t hz)
 {
     uint32_t ratio = DIV_ROUND_UP(MCSPI_REF_HZ, hz);
@@ -101,6 +108,10 @@ static void applyClock(uint32_t hz)
     clockHz = MCSPI_REF_HZ / ratio;
 }
 
+/**
+ * @brief Resets the controller and sets it up for 19-bit mode-0 transfers
+ * @return true on success, false if the reset never completed
+ */
 static bool init(void)
 {
     sys_write32(SYSCONFIG_SOFTRESET, REG_SYSCONFIG);
@@ -126,8 +137,14 @@ uint32_t R5SPI_setClockHz(uint32_t hz)
     return clockHz;
 }
 
-// One 19-bit word, CS asserted around it. Returns the received word, or
-// TRANSFER_FAILED if the controller never finished.
+/**
+ * @brief Sends one 19-bit word with CS asserted around it
+ * @param word Bits to send (low 19 bits)
+ * @param shiftTicks If not NULL, set to the time spent shifting bits
+ * @param startTick If not NULL, set to when the word was loaded; required when shiftTicks is given
+ * @return The received word, or TRANSFER_FAILED if the controller never finished
+ *         (it is then reset before the next transfer)
+ */
 R5CAP_FAST_CODE static inline uint32_t transferWord(uint32_t word, uint32_t *shiftTicks, uint64_t *startTick)
 {
     while (R5HAL_nowTicks() - csHighTick < CS_HIGH_TICKS) {
@@ -188,6 +205,7 @@ R5CAP_FAST_CODE bool R5HAL_spiTransfer(const uint8_t *tx, uint8_t *rx, uint32_t 
     return true;
 }
 
+// MCP3208 conversion with timing, for "r5cap spitest" (see hal_r5_spi.h)
 bool R5SPI_measure(uint8_t channel, uint16_t *value, uint32_t *shiftTicks, uint32_t *totalTicks)
 {
     if (channel > 7 || (!isReady && !init())) {

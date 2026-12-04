@@ -21,6 +21,8 @@
 //   DSP_HOLDOFF_MS     ignore triggers this long after one (300)
 //   DSP_PRE_MS / DSP_POST_MS   window before / after the trigger (2 / 5)
 //   DSP_MIN_PTR        estimator's minimum peak-to-RMS (3)
+//   DSP_OUT_OF_RANGE   refuse (default) or accept: when the strongest correlation lies outside
+//                      the physical range, use the best in-range peak (lower confidence)
 //
 // Directions the estimator refuses (too weak, out of range, ...) are not sent;
 // they are counted and printed in the periodic summary. event_id counts every
@@ -33,8 +35,10 @@
 #include "dsp/detector.h"
 #include "dsp/highpass.h"
 #include "dsp/tdoa.h"
+#include "dsp/tdoa_relaxed.h"
 
 #include <assert.h>
+#include <math.h>
 #include <errno.h>
 #include <pthread.h>
 #include <stdatomic.h>
@@ -67,6 +71,7 @@ struct Settings {
 	double preMs;
 	double postMs;
 	double minPeakToRms;
+	bool acceptOutOfRange;
 };
 
 // Event queue (DSP thread pushes, networking thread pops)
@@ -107,12 +112,14 @@ static double envDouble(const char *name, double fallback)
 	return value;
 }
 
+// True if the variable is set to "1"
 static bool envFlag(const char *name)
 {
 	const char *text = getenv(name);
 	return text != NULL && strcmp(text, "1") == 0;
 }
 
+// Reads the DSP_* environment variables (see the top of this file)
 static void readSettings(void)
 {
 	settings.spacingM = envDouble("DSP_MIC_SPACING_M", DEFAULT_SPACING_M);
@@ -135,6 +142,8 @@ static void readSettings(void)
 	settings.preMs = envDouble("DSP_PRE_MS", 2.0);
 	settings.postMs = envDouble("DSP_POST_MS", 5.0);
 	settings.minPeakToRms = envDouble("DSP_MIN_PTR", 3.0);
+	const char *oor = getenv("DSP_OUT_OF_RANGE");
+	settings.acceptOutOfRange = (oor != NULL && strcmp(oor, "accept") == 0);
 	if (getenv("DSP_MIC_SPACING_M") == NULL) {
 		fprintf(stderr, "DSP: DSP_MIC_SPACING_M not set, assuming %.2f m\n", settings.spacingM);
 	}
@@ -164,11 +173,15 @@ struct Pipeline {
 	uint16_t *filtered;          // high-passed copy of the current block
 	size_t filteredFrames;
 	struct dsp_detector *detector;
+	struct dsp_tdoa_config tdoaConfig;
+	bool noiseLogged;            // printed the calibrated noise floor yet
 	struct dsp_tdoa_estimator *estimator;
 	double sampleRateHz;
 	double skewS;
 };
 
+// Sets up the filter, detector and estimator for this rate and channel skew.
+// Returns false (after printing why) if a config is rejected.
 static bool pipelineCreate(struct Pipeline *p, double sampleRateHz, double skewS)
 {
 	struct dsp_detector_config dcfg;
@@ -193,6 +206,7 @@ static bool pipelineCreate(struct Pipeline *p, double sampleRateHz, double skewS
 	p->detector = dsp_detector_create(&dcfg);
 	size_t windowLen = (size_t)((dcfg.pre_ms + dcfg.post_ms) * 1e-3 * sampleRateHz) + 2;
 	p->estimator = dsp_tdoa_create(&tcfg, windowLen);
+	p->tdoaConfig = tcfg;
 	p->sampleRateHz = sampleRateHz;
 	p->skewS = skewS;
 	if (p->detector == NULL || p->estimator == NULL) {
@@ -210,8 +224,9 @@ static bool pipelineCreate(struct Pipeline *p, double sampleRateHz, double skewS
 	        settings.spacingM, skewS * 1e6, settings.method == DSP_TDOA_GCC_PHAT ? "GCC-PHAT" : "xcorr",
 	        settings.swapMics ? ", mics swapped" : "");
 	fprintf(stderr, "DSP: high-pass %.0f Hz, trigger %.0fx floor, holdoff %.0f ms, window %.1f+%.1f ms, "
-	                "min peak/rms %.1f\n", p->useHighpass ? settings.highpassHz : 0.0, settings.threshold,
-	        settings.holdoffMs, settings.preMs, settings.postMs, settings.minPeakToRms);
+	                "min peak/rms %.1f, out-of-range peaks: %s\n", p->useHighpass ? settings.highpassHz : 0.0, settings.threshold,
+	        settings.holdoffMs, settings.preMs, settings.postMs, settings.minPeakToRms,
+	        settings.acceptOutOfRange ? "accept" : "refuse");
 	return true;
 }
 
@@ -225,6 +240,7 @@ static void pipelineDestroy(struct Pipeline *p)
 	p->filtered = NULL;
 }
 
+// Estimates one detected window and queues the direction, or counts why not
 static void handleWindow(struct Pipeline *p, const struct dsp_detector_window *w)
 {
 	windowsSeen++;
@@ -239,10 +255,12 @@ static void handleWindow(struct Pipeline *p, const struct dsp_detector_window *w
 	struct dsp_tdoa_input input = dsp_detector_tdoa_input(w);
 	struct dsp_tdoa_result result;
 	dsp_tdoa_estimate(p->estimator, &input, &result);
+	bool relaxed = settings.acceptOutOfRange && dsp_tdoa_accept_in_range(&p->tdoaConfig, &result);
 	if (settings.verbose) {
-		fprintf(stderr, "DSP: window %u: %s, theta %.1f deg, confidence %.2f, peak/rms %.1f, lag %.2f\n",
+		fprintf(stderr, "DSP: window %u: %s, theta %.1f deg, confidence %.2f, peak/rms %.1f, lag %.2f, "
+		        "trigger %.0fx floor%s\n",
 		        eventId, dsp_tdoa_status_str(result.status), result.angle_deg, result.confidence,
-		        result.peak_to_rms, result.raw_lag_samples);
+		        result.peak_to_rms, result.raw_lag_samples, w->peak_to_floor, relaxed ? " (in-range peak)" : "");
 	}
 	if (result.status != DSP_TDOA_OK) {
 		if ((int)result.status < NUM_STATUSES) {
@@ -282,6 +300,16 @@ static void processBlock(struct Pipeline *p, const uint16_t *frames, int numFram
 		frames = p->filtered;
 	}
 	dsp_detector_push(p->detector, frames, (size_t)numFrames, block);
+	struct dsp_detector_noise noise;
+	if (!p->noiseLogged && dsp_detector_get_noise(p->detector, &noise)) {
+		// Fixed for the rest of the run: if the first second was unusually quiet or loud,
+		// restart the node (sudo systemctl restart acoustic-node) with the room as it will be
+		fprintf(stderr, "DSP: noise floor calibrated: energy %.1f (rms %.1f counts per channel), "
+		        "trigger above %.0f (%.0fx); DC %.1f / %.1f\n", noise.floor_energy,
+		        sqrt(noise.floor_energy / 2.0), settings.threshold * noise.floor_energy, settings.threshold,
+		        noise.dc_a, noise.dc_b);
+		p->noiseLogged = true;
+	}
 	struct dsp_detector_window w;
 	while (dsp_detector_next(p->detector, &w)) {
 		handleWindow(p, &w);
@@ -289,6 +317,7 @@ static void processBlock(struct Pipeline *p, const uint16_t *frames, int numFram
 	atomic_fetch_add(&blocksProcessed, 1);
 }
 
+// Prints the counters since start: windows, directions, refusals by reason
 static void printSummary(void)
 {
 	fprintf(stderr, "DSP: %llu blocks, %llu windows (%llu invalid), %llu directions; refused:",
@@ -407,6 +436,8 @@ static uint16_t *loadReplay(const char *path, size_t *numFrames)
 	return frames;
 }
 
+// A recording (DSP_REPLAY) instead of the mics, looped at its real rate.
+// Returns when stopped.
 static void runReplay(void)
 {
 	size_t total = 0;
@@ -449,6 +480,7 @@ static void runReplay(void)
 	free(frames);
 }
 
+// DSP thread: runs the source until it ends, then retries until stopped
 static void *dspLoop(void *arg)
 {
 	(void)arg;

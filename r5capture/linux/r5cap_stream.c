@@ -1,12 +1,13 @@
-// r5cap_stream.c
-// Streams the R5's capture ring over TCP, for tools/live_spectrum.py on a PC.
-// One client at a time. The R5 never waits for it: a slow client loses blocks,
-// and is told how many. The R5 must be sampling (r5cap_ctl start).
-//
-// Usage on the BeagleY-AI (root, for /dev/mem):
-//   sudo ./r5cap_stream [address]     default 192.168.7.2 (the USB network only);
-//                                     0.0.0.0 = every network, unencrypted
-// Testing without a board: R5CAP_MEM=<file> is used instead of /dev/mem.
+/*
+ * Streams the R5's capture ring over TCP, for tools/live_spectrum.py on a PC.
+ * One client at a time. The R5 never waits for it: a slow client loses blocks,
+ * and is told how many. The R5 must be sampling (r5cap_ctl start).
+ *
+ * Usage on the BeagleY-AI (root, for /dev/mem):
+ *   sudo ./r5cap_stream [address]     default 192.168.7.2 (the USB network only);
+ *                                     0.0.0.0 = every network, unencrypted
+ * Testing without a board: R5CAP_MEM=<file> is used instead of /dev/mem.
+ */
 #include "r5cap_heartbeat.h"
 #include "r5cap_reader.h"
 #include "r5cap_shared.h"
@@ -31,12 +32,19 @@
 
 static volatile sig_atomic_t keepRunning = 1;
 
+/**
+ * @brief SIGINT/SIGTERM handler: asks the main loop to stop
+ */
 static void handleSignal(int signum)
 {
     (void)signum;
     keepRunning = 0;
 }
 
+/**
+ * @brief Sends all length bytes, retrying after partial sends and interruptions
+ * @return true on success, false if the connection failed or we are stopping
+ */
 static bool sendAll(int fd, const void *data, size_t length)
 {
     const uint8_t *p = data;
@@ -122,6 +130,10 @@ static void serveClient(int fd, void *region)
     free(message);
 }
 
+/**
+ * @brief Listens for one client on address, port R5CAP_STREAM_PORT
+ * @return The listening socket, or -1 on error
+ */
 static int openServer(const char *address)
 {
     struct sockaddr_in addr = { .sin_family = AF_INET, .sin_port = htons(R5CAP_STREAM_PORT) };

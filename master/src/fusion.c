@@ -16,9 +16,7 @@
 // Lines need some weight even if a node reports 0 confidence
 #define MIN_WEIGHT 0.05f
 
-/**
- * @brief Reports collected so far for the current sound
- */
+// Reports collected so far for the current sound
 typedef struct {
     bool isOpen;
     int64_t openedMs;
@@ -39,9 +37,7 @@ static int64_t nowMs(void)
     return (int64_t)now.tv_sec * MS_PER_S + now.tv_nsec / NS_PER_MS;
 }
 
-/**
- * @brief Turns the open group into a fix and empties it. Caller holds the lock.
- */
+// Turns the open group into a fix and empties it. Caller holds the lock.
 static void closeGroup(void)
 {
     if (!group.isOpen) {
@@ -113,9 +109,7 @@ void Fusion_reset(void)
     pthread_mutex_unlock(&lock);
 }
 
-/**
- * @brief Closes the group once its window has run out
- */
+// Closes the group once its window has run out
 static void *pollThreadFn(void *arg)
 {
     (void)arg;

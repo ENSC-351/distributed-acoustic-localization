@@ -1,11 +1,16 @@
-// r5cap_heartbeat.h
-// Phase 1 "is the R5 running OUR code" check: the firmware writes this small
-// struct at the end of the r5capture shared region (R5CAP_HEARTBEAT_PHYS) and updates it every
-// R5CAP_HEARTBEAT_PERIOD_MS. Linux maps the same physical address and checks
-// that the counter moves. Phase 2 puts the capture ring in this region instead.
-//
-// Both the firmware (zephyr_app/) and the Linux tool (linux/r5cap_hb_read.c)
-// compile this header.
+/**
+ * @file r5cap_heartbeat.h
+ * @brief Where the shared region is, and the heartbeat that shows the R5 is running our code
+ * @details The firmware writes a small heartbeat struct in the last 4 KB of the
+ *          shared region and updates it every R5CAP_HEARTBEAT_PERIOD_MS (paused
+ *          while sampling). Linux maps the same physical address and checks
+ *          that the counter moves. The capture ring (r5cap_shared.h) uses the
+ *          rest of the region, and the control page (r5cap_control.h) shares
+ *          the heartbeat's 4 KB.
+ *
+ *          Both the firmware (zephyr_app/) and the Linux tools (linux/)
+ *          compile this header.
+ */
 #ifndef R5CAP_HEARTBEAT_H
 #define R5CAP_HEARTBEAT_H
 
@@ -25,6 +30,7 @@
 #define R5CAP_HEARTBEAT_VERSION 1u
 #define R5CAP_HEARTBEAT_PERIOD_MS 100u
 
+/** Heartbeat at R5CAP_HEARTBEAT_PHYS */
 struct r5cap_heartbeat {
     uint32_t magic;               // R5CAP_HEARTBEAT_MAGIC once the firmware has started
     uint32_t version;             // R5CAP_HEARTBEAT_VERSION

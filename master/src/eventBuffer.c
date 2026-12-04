@@ -70,8 +70,8 @@ void EventBuffer_cleanup(void)
 	pthread_mutex_unlock(&lock);
 	printf("EventBuffer: %u events dropped, %zu never taken.\n",
 	       (unsigned)numDropped, numLeft);
-	// lock was set up with PTHREAD_MUTEX_INITIALIZER, so it deosnt need to be destroyed.
-	pthread_cond_destroy(&notEmpty); //notEmpty was set up by pthread_cond_init(), so it needs to be destroyed
+	// lock is static (PTHREAD_MUTEX_INITIALIZER); only notEmpty needs destroying
+	pthread_cond_destroy(&notEmpty);
 }
 
 void EventBuffer_add(const EventBuffer_entry_t *pEntry)
@@ -80,8 +80,8 @@ void EventBuffer_add(const EventBuffer_entry_t *pEntry)
 
 	pthread_mutex_lock(&lock);
 	if (numEntries == EVENT_BUFFER_CAPACITY) {
-		oldestIndex = (oldestIndex + 1) % EVENT_BUFFER_CAPACITY; //when takes removes oldest entry, oldest entry changes
-		numEntries--; //when takes removes oldest entry, number of entries decreases
+		oldestIndex = (oldestIndex + 1) % EVENT_BUFFER_CAPACITY;
+		numEntries--;
 		dropCount++;
 	}
 	size_t nextIndex = (oldestIndex + numEntries) % EVENT_BUFFER_CAPACITY;
@@ -109,7 +109,7 @@ static bool takeOldestLocked(EventBuffer_entry_t *pEntry)
 bool EventBuffer_take(EventBuffer_entry_t *pEntry)
 {
 	assert(pEntry != NULL);
-	// EventBuffer_Take never waits: if the ring is empty, return false right away
+	// EventBuffer_take() never waits: if the ring is empty, return false right away
 	pthread_mutex_lock(&lock);
 	bool isTaken = takeOldestLocked(pEntry);
 	pthread_mutex_unlock(&lock);

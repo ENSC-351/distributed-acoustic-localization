@@ -8,6 +8,7 @@
 //     fs=20000 spacing=0.27 skew_us=17.52 method=xcorr|phat
 //     threshold=12 smooth_ms=0.5 pre_ms=5 post_ms=15 holdoff_ms=50 rearm=0.5 calib_ms=1000
 //     min_ptr=7 (estimator min peak-to-RMS) min_rms=0
+//     oor=refuse|accept (strongest peak outside the physical range: refuse, or use the best in-range peak)
 //     hp=0 (high-pass cut-off Hz before everything; 0 = off)
 //     quiet_s=0  (report windows that start before this time as false triggers)
 // Output: one line per window (time s, status, theta, confidence, peak/rms,
@@ -15,6 +16,7 @@
 #include "dsp/detector.h"
 #include "dsp/highpass.h"
 #include "dsp/tdoa.h"
+#include "dsp/tdoa_relaxed.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -110,6 +112,7 @@ int main(int argc, char **argv)
     t.min_rms = arg(argc, argv, "min_rms", t.min_rms);
     double quiet_s = arg(argc, argv, "quiet_s", 0.0);
     double hp_hz = arg(argc, argv, "hp", 0.0);
+    bool accept_oor = strcmp(sarg(argc, argv, "oor", "refuse"), "accept") == 0;
     struct dsp_highpass hp;
     bool use_hp = hp_hz > 0.0 && dsp_highpass_init(&hp, hp_hz, fs, 2);
     if (use_hp) {
@@ -145,12 +148,13 @@ int main(int argc, char **argv)
             struct dsp_tdoa_input in = dsp_detector_tdoa_input(&w);
             struct dsp_tdoa_result r;
             dsp_tdoa_estimate(est, &in, &r);
+            bool relaxed = accept_oor && dsp_tdoa_accept_in_range(&t, &r);
             if (r.status == DSP_TDOA_OK) {
                 ok++;
             }
             printf("%8.3f  %-38s theta %6.1f  conf %.2f  p/rms %5.1f  lag %6.2f  trig/floor %.0f%s\n", ts,
                    dsp_tdoa_status_str(r.status), r.angle_deg, r.confidence, r.peak_to_rms, r.raw_lag_samples,
-                   w.peak_to_floor, in.clipped ? "  clipped" : "");
+                   w.peak_to_floor, relaxed ? "  (in-range peak, out-of-range max)" : (in.clipped ? "  clipped" : ""));
         }
     }
     struct dsp_detector_noise noise;

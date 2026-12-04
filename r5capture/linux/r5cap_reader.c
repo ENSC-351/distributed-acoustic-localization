@@ -1,9 +1,13 @@
-// r5cap_reader.c
-// See r5cap_reader.h. Implements the reader half of the seqlock described in
-// r5cap_shared.h.
+/*
+ * See r5cap_reader.h. Implements the reader half of the seqlock described in
+ * r5cap_shared.h.
+ */
 #include "r5cap_reader.h"
 #include "r5cap_shared.h"
 
+/**
+ * @brief Checks that x is a power of two
+ */
 static bool isPowerOfTwo(uint32_t x)
 {
     return x != 0 && (x & (x - 1)) == 0;
@@ -28,9 +32,12 @@ bool R5CAPREADER_open(struct R5CapReader *reader, void *region, size_t regionSiz
     return true;
 }
 
-// Copy one slot's samples. Uses 16-bit loads instead of memcpy: on the board
-// the region is mapped uncached, and memcpy may use unaligned or wide accesses
-// that aren't allowed on device memory.
+/**
+ * @brief Copies one slot's samples
+ * @details Uses 16-bit loads instead of memcpy: on the board the region is
+ *          mapped uncached, and memcpy may use unaligned or wide accesses that
+ *          aren't allowed on device memory.
+ */
 static void copySamples(uint16_t *dest, const volatile uint16_t *src, size_t count)
 {
     for (size_t i = 0; i < count; i++) {

@@ -1,10 +1,7 @@
 /**
  * @file mcp3208.h
- * @author Madden Wynans
  * @brief Builds the SPI command for one MCP3208 conversion and decodes the reply
- * @version 0.1
- * @date 2026-11-24
- * @copyright Copyright (c) 2026
+ * @details One conversion is a 3-byte SPI transfer (bit layout in mcp3208.c).
  */
 #ifndef MCP3208_H
 #define MCP3208_H
@@ -17,13 +14,17 @@
 #define MCP3208_TRANSFER_BYTES 3
 
 /**
- * @brief Fills TX with the command for a single-ended convresion of channel (0.7)
- * @return false if the channel is out of range
+ * @brief Fills tx with the command for a single-ended conversion of one channel
+ * @param channel ADC channel, 0 to 7
+ * @param tx Filled with the 3 bytes to send
+ * @return true on success; false if the channel is out of range
  */
 bool MCP3208_encodeCommand(uint8_t channel, uint8_t tx[MCP3208_TRANSFER_BYTES]);
 
 /**
- * @brief Returns the 12 bit result from the bytes received during transfer
+ * @brief Extracts the 12-bit result from the bytes received during the transfer
+ * @param rx The 3 bytes received
+ * @return Reading, 0 to MCP3208_MAX_READING
  */
 uint16_t MCP3208_decodeResult(const uint8_t rx[MCP3208_TRANSFER_BYTES]);
 #endif

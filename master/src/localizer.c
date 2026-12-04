@@ -1,11 +1,7 @@
 // localizer.c
-// Localizer module: a thread takes each event out of the event buffer and
-// hands it on to be fused with the other nodes' reports. Fusion (on
-// madden/feature/web-gui) does the grouping and triangulation, so this
-// module only moves events from the buffer to it.
-//
-// Until fusion is merged in, each event is printed, along with how long it
-// took to get from the node to the master.
+// A thread takes each event out of the event buffer, prints it (with its
+// node-to-master latency), and hands it to fusion (fusion.h), which does the
+// grouping and triangulation.
 
 #include "master/localizer.h"
 #include "master/eventBuffer.h"

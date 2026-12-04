@@ -1,3 +1,7 @@
+// adc.c
+// MCP3208 over spidev (see hal/adc.h). At ADC_init() it picks the fastest
+// transfer mode that reads correctly and measures how many conversions fit in
+// one SPI message.
 #include "hal/adc.h"
 #include <errno.h>
 #include <stdio.h>

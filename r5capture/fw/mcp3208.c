@@ -1,20 +1,14 @@
-/**
- * @file mcp3208.c
- * @author Madden Wynans (you@domain.com)
- * @brief One conversion is a 3 byte SPI transfer.
- * @version 0.1
- * @date 2026-11-24
- * 
- * @copyright Copyright (c) 2026
- * @example
+/*
+ * One conversion is a 3-byte SPI transfer:
+ *
  * tx byte 0:  0  0  0  0  0  START SGL D2     START=1, SGL=1 (single-ended), D2 = channel bit 2
  * tx byte 1:  D1 D0 x  x  x  x     x   x      channel bits 1 and 0
- * tx byte 2:  x  x  x  x  x  x     x   x      don't care 
- * 
+ * tx byte 2:  x  x  x  x  x  x     x   x      don't care
+ *
  * rx byte 0:  ?  ?  ?  ?  ?  ?     ?   ?      nothing yet (chip is still being told what to do)
  * rx byte 1:  ?  ?  ?  0  B11 B10  B9  B8     0 = null bit, then the top 4 result bits
  * rx byte 2:  B7 B6 B5 B4 B3  B2   B1  B0     the low 8 result bits
- * 
+ *
  * The 5 leading zeros in tx byte 0 are padding so the 12-bit result ends exactly on the last byte.
  */
 #include "mcp3208.h"

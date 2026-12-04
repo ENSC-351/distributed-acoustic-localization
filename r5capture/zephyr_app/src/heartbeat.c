@@ -1,13 +1,14 @@
-// heartbeat.c
-// Writes struct r5cap_heartbeat (r5cap_heartbeat.h) into the shared region
-// every R5CAP_HEARTBEAT_PERIOD_MS, so Linux can see this firmware is running.
-// Also adds an "r5hb" command to the Zephyr shell over RPMsg (/dev/ttyRPMSG*).
-//
-// Caching: the R5's data cache is OFF in this firmware (CONFIG_CACHE_MANAGEMENT
-// is not set, so the SoC boot code never enables it; see prj.conf for why it
-// must stay off). Writes therefore go straight to DRAM. publish() still has a
-// barrier for ordering, and a cache flush that is a no-op today but keeps this
-// correct if the cache is ever enabled with a proper MPU setup.
+/*
+ * Writes struct r5cap_heartbeat (r5cap_heartbeat.h) into the shared region
+ * every R5CAP_HEARTBEAT_PERIOD_MS, so Linux can see this firmware is running.
+ * Also adds an "r5hb" command to the Zephyr shell over RPMsg (/dev/ttyRPMSG*).
+ *
+ * Caching: the R5's data cache is OFF in this firmware (CONFIG_CACHE_MANAGEMENT
+ * is not set, so the SoC boot code never enables it; see prj.conf for why it
+ * must stay off). Writes therefore go straight to DRAM. publish() still has a
+ * barrier for ordering, and a cache flush that is a no-op today but keeps this
+ * correct if the cache is ever enabled with a proper MPU setup.
+ */
 #include "r5cap_heartbeat.h"
 #include <zephyr/cache.h>
 #include <zephyr/devicetree.h>
@@ -28,13 +29,19 @@ BUILD_ASSERT(DT_REG_SIZE(SHM_NODE) == R5CAP_SHM_SIZE,
 
 static struct r5cap_heartbeat *const heartbeat = (struct r5cap_heartbeat *)R5CAP_HEARTBEAT_PHYS;
 
-// Make our writes visible to Linux, in order (see the caching note above)
+/**
+ * @brief Makes our writes visible to Linux, in order (see the caching note above)
+ */
 static void publish(void)
 {
     barrier_dmem_fence_full();
     sys_cache_data_flush_range((void *)heartbeat, sizeof(*heartbeat));
 }
 
+/**
+ * @brief Clears the heartbeat, sets its magic, then counts every R5CAP_HEARTBEAT_PERIOD_MS
+ * @note capture_main.c suspends this thread while sampling
+ */
 static void heartbeatThread(void *unused1, void *unused2, void *unused3)
 {
     (void)unused1;
@@ -61,6 +68,9 @@ static void heartbeatThread(void *unused1, void *unused2, void *unused3)
 K_THREAD_DEFINE(heartbeat_tid, HEARTBEAT_STACK_SIZE, heartbeatThread, NULL, NULL, NULL,
                 HEARTBEAT_PRIORITY, 0, 0);
 
+/**
+ * @brief "r5hb": prints the heartbeat
+ */
 static int cmdStatus(const struct shell *sh, size_t argc, char **argv)
 {
     (void)argc;
@@ -81,6 +91,9 @@ SHELL_CMD_REGISTER(r5hb, NULL, "Show r5capture heartbeat status", cmdStatus);
 #define SYSTIMER_IRQ DT_IRQN(SYSTIMER_NODE)
 #define REG(offset) sys_read32(SYSTIMER_BASE + (offset))
 
+/**
+ * @brief "r5timer": dumps the system timer's registers and checks it counts
+ */
 static int cmdTimer(const struct shell *sh, size_t argc, char **argv)
 {
     (void)argc;

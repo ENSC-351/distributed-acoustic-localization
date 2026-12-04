@@ -1,20 +1,21 @@
-// hal_r5_gpio.c
-// R5HAL_spiTransfer() for fw/r5_hal.h, bit-banged (build option R5CAP_SPI=gpio).
-// Measured: ~100 us per 24-bit conversion (each R5 register access ~0.7 us),
-// so it tops out around 4,500 frames/s. Kept as a fallback; hal_r5_mcspi.c is
-// the fast version.
-//
-// SPI: bit-banged on MCU_GPIO0, on the pins Linux's course overlay (spidev0,
-// spi-gpio) already set up as GPIOs, so nothing on the Linux side changes:
-//   CS0 = bit 0 (header 24), SCLK = bit 2 (23), MOSI = bit 3 (19), MISO = bit 4 (21).
-// Linux has already set the directions (CS/SCLK/MOSI out, MISO in) and the pad
-// muxing. We only use the per-bit SET/CLR registers (no read-modify-write), so
-// we never disturb other pins of the bank. Linux must not use /dev/spidev0.x
-// while the R5 samples (both would drive the same pins).
-//
-// Mode 0 (clock idles low, data read on the rising edge), MSB first. The clock
-// is timed from the system timer so it stays at or below the MCP3208's 1 MHz
-// rating at 2.7 V; HALF_PERIOD_TICKS sets it.
+/*
+ * R5HAL_spiTransfer() for fw/r5_hal.h, bit-banged (build option R5CAP_SPI=gpio).
+ * Measured: ~100 us per 24-bit conversion (each R5 register access ~0.7 us),
+ * so it tops out around 4,500 frames/s. Kept as a fallback; hal_r5_mcspi.c is
+ * the fast version.
+ *
+ * SPI: bit-banged on MCU_GPIO0, on the pins Linux's course overlay (spidev0,
+ * spi-gpio) already set up as GPIOs, so nothing on the Linux side changes:
+ *   CS0 = bit 0 (header 24), SCLK = bit 2 (23), MOSI = bit 3 (19), MISO = bit 4 (21).
+ * Linux has already set the directions (CS/SCLK/MOSI out, MISO in) and the pad
+ * muxing. We only use the per-bit SET/CLR registers (no read-modify-write), so
+ * we never disturb other pins of the bank. Linux must not use /dev/spidev0.x
+ * while the R5 samples (both would drive the same pins).
+ *
+ * Mode 0 (clock idles low, data read on the rising edge), MSB first. The clock
+ * is timed from the system timer so it stays at or below the MCP3208's 1 MHz
+ * rating at 2.7 V; HALF_PERIOD_TICKS sets it.
+ */
 #include "r5_hal.h"
 #include <zephyr/arch/cpu.h>
 #include <zephyr/devicetree.h>
@@ -41,11 +42,18 @@
 #endif
 
 
+/**
+ * @brief Reads the low 32 bits of the system timer
+ */
 static inline uint32_t counterNow(void)
 {
     return sys_read32(TIMER_TCRR);
 }
 
+/**
+ * @brief Waits until half an SPI clock period after the previous edge
+ * @param edge Time of the previous edge; advanced by HALF_PERIOD_TICKS
+ */
 static inline void waitHalfPeriod(uint32_t *edge)
 {
     // Wait until HALF_PERIOD_TICKS after the previous edge (not after this call),
@@ -55,6 +63,7 @@ static inline void waitHalfPeriod(uint32_t *edge)
     *edge += HALF_PERIOD_TICKS;
 }
 
+// Bit-banged transfer: mode 0, MSB first (see r5_hal.h)
 bool R5HAL_spiTransfer(const uint8_t *tx, uint8_t *rx, uint32_t len)
 {
     if (tx == NULL || rx == NULL) {
@@ -104,6 +113,7 @@ uint32_t R5SPI_setClockHz(uint32_t hz)
     return 0;   // fixed by HALF_PERIOD_TICKS and register access time
 }
 
+// No separate shift time when bit-banging: shiftTicks = totalTicks
 bool R5SPI_measure(uint8_t channel, uint16_t *value, uint32_t *shiftTicks, uint32_t *totalTicks)
 {
     uint8_t tx[MCP3208_TRANSFER_BYTES];

@@ -1,4 +1,5 @@
-// See dsp/highpass.h. RBJ audio-EQ-cookbook high-pass biquad.
+// highpass.c
+// See dsp/highpass.h. RBJ audio-EQ-cookbook biquads (Q = 1/sqrt(2): Butterworth).
 #include "dsp/highpass.h"
 
 #include <math.h>

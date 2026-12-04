@@ -185,6 +185,15 @@ journalctl -u acoustic-node -f                   # follow its output
 
 It copies everything to `/opt/acoustic-node` and puts the settings in `/etc/default/acoustic-node`.
 Any `DSP_*` variable can go in that file too (run `sudo systemctl restart acoustic-node` after editing it).
+
+To update an installed node with a new build **without losing its settings** (the installer
+rewrites `/etc/default/acoustic-node`), copy the new files into one folder on the board and run:
+```
+sudo ./update_node_service.sh
+```
+It replaces whichever of `node`, `r5_start.sh`, `mcspi_power_on.sh`, `r5cap_ctl`,
+`r5capture-mcspi.elf`, `acoustic-node.service` are in that folder, keeps the old ones in
+`/opt/acoustic-node/previous/` for rollback, restarts the service and shows its first log lines.
 To update the node binary, copy the new one over and run the install script again.
 
 A few choices in the service file are worth knowing about:

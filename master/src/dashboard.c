@@ -10,9 +10,7 @@
 #define NS_PER_MS 1000000
 #define EMPTY_JSON "{}"
 
-/**
- * @brief Everything the page shows about one node
- */
+// Everything the page shows about one node
 typedef struct {
     bool isUsed;
     uint16_t id;
@@ -33,9 +31,7 @@ static NodeState nodes[DASHBOARD_MAX_NODES];
 static bool isDemoData = false;
 static int64_t startMs = 0;
 
-/**
- * @brief A fix plus the bookkeeping the dashboard adds
- */
+// A fix plus the bookkeeping the dashboard adds
 typedef struct {
     DashboardFix fix;
     uint32_t id;
@@ -48,9 +44,7 @@ static int fixCount = 0;
 static int fixHead = 0;
 static uint32_t nextFixId = 1;
 
-/**
- * @brief Milliseconds on the monotonic clock (not affected by the board's wrong date)
- */
+// Milliseconds on the monotonic clock (not affected by the board's wrong date)
 static int64_t nowMs(void)
 {
     struct timespec now;
@@ -58,19 +52,14 @@ static int64_t nowMs(void)
     return (int64_t)now.tv_sec * MS_PER_S + now.tv_nsec / NS_PER_MS;
 }
 
-/**
- * @brief Milliseconds since `thenMs`, or NEVER_MS if it never happened
- */
+// Milliseconds since `thenMs`, or NEVER_MS if it never happened
 static int64_t ageMs(int64_t thenMs, int64_t now)
 {
     return (thenMs == NEVER_MS) ? NEVER_MS : now - thenMs;
 }
 
-/**
- * @brief Finds a node's slot. Caller holds the lock.
- * @param create true to take a free slot if the node is new
- * @return the slot, or NULL if not found (or table full)
- */
+// Finds a node's slot, taking a free one for a new node if create is set.
+// Returns NULL if not found (or the table is full). Caller holds the lock.
 static NodeState *findNode(uint16_t nodeId, bool create)
 {
     if (nodeId == 0) {
@@ -206,9 +195,7 @@ void Dashboard_addFix(const DashboardFix *fix)
     pthread_mutex_unlock(&lock);
 }
 
-/**
- * @brief snprintf that appends at *used and remembers if anything overflowed
- */
+// snprintf that appends at *used and remembers if anything overflowed
 static void append(char *buffer, size_t size, size_t *used, bool *isTruncated, const char *format, ...)
     __attribute__((format(printf, 5, 6)));
 
@@ -228,9 +215,7 @@ static void append(char *buffer, size_t size, size_t *used, bool *isTruncated, c
     *used += (size_t)written;
 }
 
-/**
- * @brief Appends one fix as JSON. Caller holds the lock.
- */
+// Appends one fix as JSON. Caller holds the lock.
 static void appendFix(char *buffer, size_t size, size_t *used, bool *isTruncated,
                       const StoredFix *stored, int64_t now, bool isFirst)
 {

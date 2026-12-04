@@ -29,7 +29,7 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
-//most connections open at once, including ones that haven't said HELLO yet
+// Most connections open at once, including ones that haven't said HELLO yet
 #define MAX_CLIENTS 8
 
 // How long poll() waits before the thread checks for timeouts and shutdown
@@ -37,7 +37,7 @@
 
 #define LISTEN_BACKLOG 8
 
-//connections should be in one of these states
+// Connection states
 typedef enum {
 	CLIENT_FREE, // slot is unused
 	CLIENT_AWAITING_HELLO, // connected, but hasn't said who it is
@@ -46,11 +46,11 @@ typedef enum {
 
 // Everything the server remembers about one connection
 typedef struct {
-	ClientState_t state; 			//defined above
+	ClientState_t state;
 	int socketFd;
 	char address[INET_ADDRSTRLEN];	// dotted IPv4, for log messages
-	uint16_t nodeId;				//only valid once CLIENT_ACTIVE
-	uint32_t nextSeq;               //for messages we send this client
+	uint16_t nodeId;				// only valid once CLIENT_ACTIVE
+	uint32_t nextSeq;               // for messages we send this client
 	long long lastRecvMs;           // CLOCK_MONOTONIC of the last bytes received
 	Framing_reader_t reader;        // one per connection: each has its own partial message
 
@@ -68,7 +68,7 @@ static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 
 // Set before the thread starts, then only used by the thread
 static int listenFd = -1;
-static Client_t clients[MAX_CLIENTS]; //this array of structs contains all the clients that are connected to the server
+static Client_t clients[MAX_CLIENTS];   // one slot per connection (CLIENT_FREE if unused)
 
 static bool isThreadRunning(void);
 static int openListenSocket(uint16_t port);
@@ -94,11 +94,13 @@ static bool sendHelloAck(Client_t *pClient, uint8_t status);
 static bool sendBye(Client_t *pClient, uint8_t reason);
 static bool sendMessage(Client_t *pClient, uint8_t *pMessage, uint8_t msgType, size_t payloadLen);
 
+// Polls the listening socket and every client at once; reads whatever is
+// ready, accepts new connections, and drops silent ones.
 static void *netServerThreadFn(void *pArg)
 {
 	(void)pArg;
 	while (isThreadRunning()) {
-		//entry 0 is the listening socket and the rest are clients
+		// Entry 0 is the listening socket, the rest are clients
 		struct pollfd pollEntries[1 + MAX_CLIENTS];
 		Client_t *pClientOfEntry[1 + MAX_CLIENTS];
 		nfds_t numEntries = 0;
@@ -140,7 +142,7 @@ void NetServer_init(uint16_t port)
 {
 	// (from netClient.c)
 	pthread_mutex_lock(&lock);
-	if (isRunning) { //check that the thread isn't already running
+	if (isRunning) {
 		pthread_mutex_unlock(&lock);
 		fprintf(stderr, "The netServer thread is already running.\n");
 		return;
@@ -148,22 +150,22 @@ void NetServer_init(uint16_t port)
 	isRunning = true;
 	pthread_mutex_unlock(&lock);
 
-	for (int i = 0; i < MAX_CLIENTS; i++) { //initialize all clients in the clients arrayto free state
+	for (int i = 0; i < MAX_CLIENTS; i++) {
 		clients[i] = (Client_t){.state = CLIENT_FREE, .socketFd = -1};
 	}
-	listenFd = openListenSocket(port); //open the listening socket, or -1 if it failed
+	listenFd = openListenSocket(port);
 	if (listenFd < 0) {
 		exit(EXIT_FAILURE);
 	}
 	printf("Listening for nodes on port %u.\n", port);
 
-	int result = pthread_create(&netServerThread, NULL, netServerThreadFn, NULL);//create the thread that runs the server
+	int result = pthread_create(&netServerThread, NULL, netServerThreadFn, NULL);
 	if (result != 0) {
 		fprintf(stderr, "Failed to create netServer thread!\n");
 		close(listenFd);
 		listenFd = -1;
 		pthread_mutex_lock(&lock);
-		isRunning = false; //signal that the thread inst running (should do smt about this)
+		isRunning = false;
 		pthread_mutex_unlock(&lock);
 	}
 }
@@ -186,7 +188,7 @@ void NetServer_cleanup(void) // (from netClient.c)
 	printf("NetServer thread cleaned up successfully.\n");
 }
 
-//same as netClient.c
+// (same as netClient.c)
 static bool isThreadRunning(void)
 {
 	pthread_mutex_lock(&lock);
@@ -198,8 +200,8 @@ static bool isThreadRunning(void)
 // Returns the listening socket, or -1 (after printing why) if it failed
 static int openListenSocket(uint16_t port)
 {
-	int socketFd = socket(AF_INET, SOCK_STREAM, 0); //create a TCP socket
-	if (socketFd < 0) { //socketFd returns -1 if it failed to create the socket
+	int socketFd = socket(AF_INET, SOCK_STREAM, 0);
+	if (socketFd < 0) {
 		perror("NetServer socket not created");
 		return -1;
 	}
@@ -209,14 +211,12 @@ static int openListenSocket(uint16_t port)
 	int isReuseAddr = 1;
 	setsockopt(socketFd, SOL_SOCKET, SO_REUSEADDR, &isReuseAddr, sizeof(isReuseAddr));
 
-	struct sockaddr_in address = { //bind to all interfaces, not just localhost
-		.sin_family = AF_INET, 					//IPv4
-		.sin_port = htons(port),				//host to network short byte order
-		.sin_addr.s_addr = htonl(INADDR_ANY),	//host to network long byte order
+	struct sockaddr_in address = { // all interfaces, not just localhost
+		.sin_family = AF_INET,
+		.sin_port = htons(port),
+		.sin_addr.s_addr = htonl(INADDR_ANY),
 	};
 
-	// bind the socket to the address and port, then listen for connections
-	//if either bind or listen fails, isOk will be false
 	bool isOk = (bind(socketFd, (struct sockaddr *)&address, sizeof(address)) == 0) && (listen(socketFd, LISTEN_BACKLOG) == 0); 
 	if (!isOk) {
 		fprintf(stderr, "Can't listen on port %u: %s\n", port, strerror(errno));
@@ -226,32 +226,33 @@ static int openListenSocket(uint16_t port)
 	return socketFd;
 }
 
+// Accepts one connection into a free slot (or refuses it if none); it then
+// has to say HELLO.
 static void acceptClient(void)
 {
 	struct sockaddr_in address;
 	socklen_t addressLen = sizeof(address); 
-	int socketFd = accept(listenFd, (struct sockaddr *)&address, &addressLen); //take the connectiion out of the listen() queue
+	int socketFd = accept(listenFd, (struct sockaddr *)&address, &addressLen);
 	if (socketFd < 0) {
 		perror("NetServer accept");
 		return;
 	}
 
 	Client_t *pClient = findFreeClient();
-	if (pClient == NULL) { //find a free slot in the clients array to store the new client, if there isn't one, close the connection
+	if (pClient == NULL) {
 		fprintf(stderr, "Refusing a connection: already have %d.\n", MAX_CLIENTS);
 		close(socketFd);
 		return;
 	}
 
-	*pClient = (Client_t){ //initialize the new client struct
-		.state = CLIENT_AWAITING_HELLO, //the client is connected, but hasn't said who it is yet
-		.socketFd = socketFd, //the socket for this client
-		.lastRecvMs = Timing_getMonotonicMs(), //set the last received time to now
+	*pClient = (Client_t){
+		.state = CLIENT_AWAITING_HELLO,
+		.socketFd = socketFd,
+		.lastRecvMs = Timing_getMonotonicMs(),
 		.clockSynced = true, // assume healthy, so a bad first HEARTBEAT gets logged
 		.dspAlive = true,
-		//.nextSeq = 0, //the next sequence number for messages we send to this. i dont think we need this may be useful for debugging
 	};
-	inet_ntop(AF_INET, &address.sin_addr, pClient->address, sizeof(pClient->address));//convert the IP address to a string and store it in the client struct
+	inet_ntop(AF_INET, &address.sin_addr, pClient->address, sizeof(pClient->address));
 	Framing_initReader(&pClient->reader);
 	printf("Connection from %s, waiting for HELLO.\n", pClient->address);
 }
@@ -291,11 +292,11 @@ static void handleMessages(Client_t *pClient)
 	struct proto_header header;
 	const uint8_t *pPayload = NULL;
 	bool isConnected = true;
-	Framing_result_t result = Framing_getMessage(&pClient->reader, &header, &pPayload); //get the next complete message from the client, if there is one
+	Framing_result_t result = Framing_getMessage(&pClient->reader, &header, &pPayload);
 	while (isConnected && result == FRAMING_MESSAGE_READY) {
-		if (pClient->state == CLIENT_AWAITING_HELLO) { //if the client hasn't said who it is yet handle the message as a HELLO
+		if (pClient->state == CLIENT_AWAITING_HELLO) {
 			isConnected = handleHello(pClient, &header, pPayload);
-		} else { //otherwise handle the message as a session message
+		} else {
 			isConnected = handleSessionMessage(pClient, &header, pPayload);
 		}
 		if (isConnected) {
@@ -313,7 +314,7 @@ static void handleMessages(Client_t *pClient)
 			        pClient->address, header.version, PROTO_VERSION);
 			sendHelloAck(pClient, PROTO_HELLO_VERSION);
 		} else {
-			//bad magic, version, or length: the stream can't be trusted
+			// Bad magic, version, or length: the stream can't be trusted
 			fprintf(stderr, "%s: framing error %d, closing.\n", pClient->address, result);
 		}
 		isConnected = false;
@@ -327,8 +328,8 @@ static void handleMessages(Client_t *pClient)
 static bool handleHello(Client_t *pClient, const struct proto_header *pHeader, const uint8_t *pPayload)
 {
 	struct proto_hello hello;
-	if (pHeader->msg_type != PROTO_MSG_HELLO || proto_unpack_hello(pPayload, pHeader->payload_len, &hello) != PROTO_OK) { //
-		//the first message from a client should be a HELLO, if it isn't, close the connection
+	if (pHeader->msg_type != PROTO_MSG_HELLO || proto_unpack_hello(pPayload, pHeader->payload_len, &hello) != PROTO_OK) {
+		// The first message must be a valid HELLO
 		fprintf(stderr, "%s: first message wasn't a valid HELLO.\n", pClient->address);
 		return false;
 	}
@@ -359,7 +360,7 @@ static bool handleSessionMessage(Client_t *pClient, const struct proto_header *p
 		}
 		break;
 	case PROTO_MSG_HEARTBEAT:
-		//receiving it already updated lastRecvMs, which is its main job.
+		// Receiving it already updated lastRecvMs, which is its main job.
 		if (proto_unpack_heartbeat(pPayload, pHeader->payload_len, &heartbeat) == PROTO_OK) {
 			Dashboard_touchNode(pClient->nodeId); // web GUI: "Last message"
 			handleHeartbeat(pClient, &heartbeat);
@@ -370,7 +371,7 @@ static bool handleSessionMessage(Client_t *pClient, const struct proto_header *p
 		isConnected = false;
 		break;
 	default:
-		//skip types this build doesn't know, so nodes can add messages without breaking an older master
+		// Skip unknown types, so nodes can add messages without breaking an older master
 		fprintf(stderr, "Node %u: ignoring message type 0x%02x.\n",
 		        pClient->nodeId, pHeader->msg_type);
 		break;
@@ -378,13 +379,14 @@ static bool handleSessionMessage(Client_t *pClient, const struct proto_header *p
 	return isConnected;
 }
 
+// Logs an EVENT and queues it for the localizer, stamped with its arrival time
 static void handleEvent(Client_t *pClient, const struct proto_event *pEvent)
 {
 	// Logged as it arrives. The localizer takes it from the EventBuffer next and
 	// prints its own line (with latency) before passing it to fusion.
 	printf("Node %u event %u: theta %.1f\n", pClient->nodeId, pEvent->event_id, pEvent->theta);
 
-	EventBuffer_entry_t entry = { // create an entry to add to the event buffer, with the node ID, the time it was received, and the event itself
+	EventBuffer_entry_t entry = {
 		.nodeId = pClient->nodeId,
 		.recvTimeNs = Timing_getRealtimeNs(),
 		.event = *pEvent,
@@ -426,10 +428,10 @@ static void handleHeartbeat(Client_t *pClient, const struct proto_heartbeat *pHe
 	pClient->ringDrops = pHeartbeat->ring_drops;
 }
 
+// Closes any connection that sent nothing for PROTO_TIMEOUT_MS
 static void dropSilentClients(void)
 {
 	long long nowMs = Timing_getMonotonicMs();
-	//loop over all clients and check if they have been silent for too long, if so drop them
 	for (int i = 0; i < MAX_CLIENTS; i++) {
 		Client_t *pClient = &clients[i];
 		if (pClient->state != CLIENT_FREE && nowMs - pClient->lastRecvMs > PROTO_TIMEOUT_MS) {
@@ -476,24 +478,25 @@ static void replaceClientConnection(Client_t *pNewClient)
 	}
 }
 
+// Closes the socket and frees the slot (marking the node down if it was active)
 static void closeClient(Client_t *pClient)
 {
 	if (pClient->state == CLIENT_ACTIVE) {
 		printf("Node %u disconnected.\n", pClient->nodeId);
 		Dashboard_setNodeConnected(pClient->nodeId, false); // web GUI: link down
 	}
-	//close socket, mark as free and update state
 	close(pClient->socketFd);
 	pClient->socketFd = -1;
 	pClient->state = CLIENT_FREE;
 }
 
+// Answers a HELLO. Returns false if the send failed (the connection is then closed).
 static bool sendHelloAck(Client_t *pClient, uint8_t status)
 {
 	uint8_t message[PROTO_HEADER_LEN + PROTO_HELLO_ACK_LEN];
 	struct proto_hello_ack ack = {.status = status, .heartbeat_ms = PROTO_HEARTBEAT_MS};
 	size_t payloadLen = proto_pack_hello_ack(message + PROTO_HEADER_LEN, &ack);
-	return sendMessage(pClient, message, PROTO_MSG_HELLO_ACK, payloadLen); //returns false if the send failed, which will cause the connection to close
+	return sendMessage(pClient, message, PROTO_MSG_HELLO_ACK, payloadLen);
 }
 
 static bool sendBye(Client_t *pClient, uint8_t reason)
@@ -510,7 +513,7 @@ static bool sendMessage(Client_t *pClient, uint8_t *pMessage, uint8_t msgType, s
 {
 	struct proto_header header = proto_make_header(msgType, (uint16_t)payloadLen, PROTO_MASTER_ID, pClient->nextSeq);
 	pClient->nextSeq++;
-	bool isSent = Framing_sendMessage(pClient->socketFd, pMessage, &header); //returns false if the send failed, the connection will be closed in handleMessages()
+	bool isSent = Framing_sendMessage(pClient->socketFd, pMessage, &header);
 	if (!isSent) {
 		fprintf(stderr, "%s: send failed: %s\n", pClient->address, strerror(errno));
 	}

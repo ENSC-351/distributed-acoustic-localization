@@ -1,5 +1,7 @@
-// Heartbeat for the MCU R5F: counts in shared memory so Linux can see that our
-// firmware boots, keeps time, and restarts. Linux side: board/heartbeat_read.c
+/*
+ * Heartbeat for the MCU R5F: counts in shared memory so Linux can see that our
+ * firmware boots, keeps time, and restarts. Linux side: ../heartbeat_read.c
+ */
 #include <stdint.h>
 #include <zephyr/devicetree.h>
 #include <zephyr/init.h>
@@ -25,6 +27,10 @@ const struct resource_table resourceTable = { .ver = 1, .num = 0 };
 #define TIMER_TSICR_OFFSET 0x54
 #define TIMER_TSICR_POSTED BIT(2)
 
+/**
+ * @brief Turns the tick timer's posted-write mode off (see above)
+ * @return 0 (SYS_INIT convention)
+ */
 static int disablePostedMode(void)
 {
 	mem_addr_t tsicr = DT_REG_ADDR(DT_NODELABEL(systick_timer)) + TIMER_TSICR_OFFSET;
