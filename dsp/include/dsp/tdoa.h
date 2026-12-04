@@ -1,8 +1,6 @@
-// Two-microphone TDOA and direction estimator (draft)
-//
-// Takes one aligned two-channel event window and returns the physical arrival
-// delay between the microphones and a far-field bearing, or an explicit reason
-// why no valid result was produced. See dsp/README.md for the conventions.
+// tdoa.h
+// Two-mic TDOA and direction estimator. Takes one aligned two-channel window and
+// returns the arrival delay and a far-field bearing, or why there isn't one.
 //
 // Conventions (must match the rest of the pipeline):
 //   tdoa_s  = t_B - t_A, physical arrival times. Positive: sound reached A first.
@@ -13,8 +11,7 @@
 //   Mic A at x = -d/2, mic B at x = +d/2. theta = 0 is broadside, positive
 //   toward B, in the forward half-plane: theta = asin(-c * tdoa / d).
 //
-// No memory is allocated after dsp_tdoa_create(), so estimates can run on a
-// real-time thread. One estimator must not be used by two threads at once.
+// No allocation after dsp_tdoa_create(). One thread per estimator.
 #ifndef DSP_TDOA_H
 #define DSP_TDOA_H
 
@@ -56,7 +53,7 @@ struct dsp_tdoa_config {
     double min_rms;                 // per channel after DC removal, in input units; 0 only rejects exact silence
     double ambiguity_ratio;         // in (0, 1]: flag when second peak / main peak >= this
     double min_peak_to_rms;         // reject peaks below this many correlation RMS; 0 disables.
-                                    // Default 7 is from SYNTHETIC data (noise-only max ~5.7); retune on recordings.
+                                    // Default 7 (synthetic data); the node sets its own (3, from claps).
     double phat_floor;              // in [0, 1): PHAT magnitude floor relative to the largest bin
 };
 

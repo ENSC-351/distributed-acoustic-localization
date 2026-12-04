@@ -1,15 +1,11 @@
-// Optional relaxation of one TDOA estimator rule, without changing tdoa.c.
-//
+// tdoa_relaxed.h
+// Optional relaxation of one estimator rule (DSP_OUT_OF_RANGE=accept on the node).
 // dsp_tdoa_estimate() refuses with DSP_TDOA_PEAK_OUT_OF_RANGE when the strongest
-// correlation value over the WHOLE window lies outside the physical lag range, even if
-// there is a good peak inside it. With closely spaced mics (6.5 cm: about +-4 allowed
-// lags out of +-139 in a 7 ms window) ringing, tones or echoes often produce such an
-// out-of-range maximum, and real impacts get refused.
-//
-// dsp_tdoa_accept_in_range() turns that refusal into a result from the best IN-RANGE
-// peak (already computed by the estimator: raw_lag_samples), applying the same skew,
-// range check and angle formula as tdoa.c. The caller should treat it as lower quality
-// (the result's confidence is scaled by in-range peak / global peak).
+// correlation anywhere is outside the physical lag range, even with a good peak
+// inside it. At 6.5 cm only about +-4 of +-139 lags are allowed, so ringing,
+// tones or echoes often cause this. dsp_tdoa_accept_in_range() instead uses the
+// best in-range peak, with the same skew, range check and angle formula, and
+// scales confidence by in-range peak / global peak.
 // Only call it when result->status == DSP_TDOA_PEAK_OUT_OF_RANGE.
 #ifndef DSP_TDOA_RELAXED_H
 #define DSP_TDOA_RELAXED_H

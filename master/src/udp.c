@@ -36,9 +36,7 @@ static pthread_t udpThread;
 static bool isInitialized = false;
 static atomic_bool isRunning = false;
 
-/**
- * @brief Creates the UDP socket, binds it to UDP_PORT, sets a receive timeout
- */
+// Creates the socket, binds it to UDP_PORT, and sets a receive timeout
 static void openSocket(void)
 {
     socketFd = socket(AF_INET, SOCK_DGRAM, DEFAULT_PROTOCOL);
@@ -69,11 +67,7 @@ static void openSocket(void)
     }
 }
 
-/**
- * @brief Sends a '\0' terminated text reply back to the client
- * @param message text to send
- * @param sender address of the client that sent the command
- */
+// Sends a text reply back to the client that sent the command.
 static void sendReply(const char *message, const struct sockaddr_in *sender)
 {
     sendto(socketFd, message, strlen(message), NO_FLAGS,
@@ -81,26 +75,17 @@ static void sendReply(const char *message, const struct sockaddr_in *sender)
 }
 
 /* Command handlers */
-/**
- * @brief Function signature shared by every UDP command handler
- * @details Each handler applies its command (if any) and sends one reply
- * @param arg Text after the command word
- * @param sender address of the client that sent the command
- * @return true to keep the UDP server running, false to end it
- */
+// A command handler: applies the command (arg is the text after the command
+// word) and sends one reply. Returns false to stop the server.
 typedef bool (*CommandHandler)(const char *arg, const struct sockaddr_in *sender);
 
-/**
- * @brief Pairs a command word with its handler
- */
+// Pairs a command word with its handler
 typedef struct {
     const char *name;
     CommandHandler handler;
 } Command;
 
-/**
- * @brief "status": replies with the dashboard as JSON
- */
+// "status": replies with the dashboard as JSON
 static bool handleStatusCommand(const char *arg, const struct sockaddr_in *sender)
 {
     (void)arg;
@@ -112,9 +97,7 @@ static bool handleStatusCommand(const char *arg, const struct sockaddr_in *sende
     return true;
 }
 
-/**
- * @brief "sound": demo mode only, makes a pretend sound happen now
- */
+// "sound": demo mode only, makes a pretend sound happen now
 static bool handleSoundCommand(const char *arg, const struct sockaddr_in *sender)
 {
     (void)arg;
@@ -122,10 +105,8 @@ static bool handleSoundCommand(const char *arg, const struct sockaddr_in *sender
     return true;
 }
 
-/**
- * @brief "mode demo" / "mode live": switches the page between made-up sounds
- *        and the real nodes (clears the recent sounds)
- */
+// "mode demo" / "mode live": switches the page between made-up sounds
+// and the real nodes (clears the recent sounds)
 static bool handleModeCommand(const char *arg, const struct sockaddr_in *sender)
 {
     char word[8] = "";
@@ -141,9 +122,7 @@ static bool handleModeCommand(const char *arg, const struct sockaddr_in *sender)
     return true;
 }
 
-/**
- * @brief "help": replies with the list of commands
- */
+// "help": replies with the list of commands
 static bool handleHelpCommand(const char *arg, const struct sockaddr_in *sender)
 {
     (void)arg;
@@ -151,10 +130,7 @@ static bool handleHelpCommand(const char *arg, const struct sockaddr_in *sender)
     return true;
 }
 
-/**
- * @brief "stop": replies "Program terminating." and requests the program to stop
- * @return false to end the receive loop
- */
+// "stop": replies "Program terminating." and asks the program to stop
 static bool handleStopCommand(const char *arg, const struct sockaddr_in *sender)
 {
     (void)arg;
@@ -174,12 +150,8 @@ static const Command Commands[] = {
 
 #define NUM_COMMANDS (sizeof(Commands) / sizeof(Commands[0]))
 
-/**
- * @brief Looks up the first word of a packet in the command LUT
- * @param word Start of the received command
- * @param wordLength Number of characters in the first word
- * @return Pointer to the matching LUT entry, or NULL if unknown
- */
+// Looks up a packet's first word (wordLength chars) in the command LUT.
+// Returns the entry, or NULL if unknown.
 static const Command *findCommand(const char *word, size_t wordLength)
 {
     for (size_t i = 0; i < NUM_COMMANDS; i++) {
@@ -193,12 +165,8 @@ static const Command *findCommand(const char *word, size_t wordLength)
     return NULL;
 }
 
-/**
- * @brief Runs the command in one received packet and replies to the sender
- * @param command '\0' terminated packet text
- * @param sender address of the client that sent the command
- * @return false if the server should stop, true otherwise
- */
+// Runs the command in one received packet and replies to the sender.
+// Returns false if the server should stop.
 static bool handleIncomingCommand(const char *command, const struct sockaddr_in *sender)
 {
     size_t wordLength = strcspn(command, WORD_SEPARATORS);
@@ -211,10 +179,7 @@ static bool handleIncomingCommand(const char *command, const struct sockaddr_in 
     return toRun->handler(arg, sender);
 }
 
-/**
- * @brief UDP server thread: receives one command per packet and replies
- * @param arg Unused
- */
+// UDP server thread: receives one command per packet and replies
 static void *udpThreadFn(void *arg)
 {
     (void)arg;

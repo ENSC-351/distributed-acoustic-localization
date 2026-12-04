@@ -30,17 +30,13 @@ static atomic_bool isRunning = false;
 static atomic_bool isTriggered = false;
 static unsigned int seed = DEMO_SEED;   // only the demo thread uses it
 
-/**
- * @brief Uniform random number in [0, 1]
- */
+// Uniform random number in [0, 1]
 static double random01(void)
 {
     return (double)rand_r(&seed) / RAND_MAX;
 }
 
-/**
- * @brief Picks where the pretend sound happens
- */
+// Picks where the pretend sound happens
 static void pickSource(double *x, double *y)
 {
     if (Layout_count() >= 3 && rand_r(&seed) % 100 < INSIDE_PERCENT) {
@@ -70,11 +66,9 @@ static void pickSource(double *x, double *y)
     }
 }
 
-/**
- * @brief Theta a two-mic node would report for a sound at (x, y)
- * @details The pair can't tell front from back, so a sound behind the node
- *          comes out mirrored into the front half-plane, like tdoa.h's output.
- */
+// Theta a two-mic node would report for a sound at (x, y)
+// The pair can't tell front from back, so a sound behind the node
+// comes out mirrored into the front half-plane, like tdoa.h's output.
 static float reportedTheta(const LayoutNode *node, double x, double y)
 {
     double bearing = atan2(y - node->y, x - node->x) * DEG_PER_RAD;
@@ -93,9 +87,7 @@ static void sleepMs(int ms)
     nanosleep(&duration, NULL);
 }
 
-/**
- * @brief One pretend sound: every node that hears it reports after its own delay
- */
+// One pretend sound: every node that hears it reports after its own delay
 static void makeSound(void)
 {
     double x, y;
@@ -136,9 +128,7 @@ static void makeSound(void)
     }
 }
 
-/**
- * @brief Demo thread: a sound every DEMO_PERIOD_MS or when triggered
- */
+// Demo thread: a sound every DEMO_PERIOD_MS or when triggered
 static void *demoThreadFn(void *arg)
 {
     (void)arg;
@@ -154,9 +144,7 @@ static void *demoThreadFn(void *arg)
     return NULL;
 }
 
-/**
- * @brief Stops and joins the demo thread. Caller holds switchLock.
- */
+// Stops and joins the demo thread. Caller holds switchLock.
 static void stopThread(void)
 {
     if (!isInitialized) {

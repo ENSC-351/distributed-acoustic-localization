@@ -121,12 +121,14 @@ static double envDouble(const char *name, double fallback)
 	return value;
 }
 
+// True if the variable is set to "1"
 static bool envFlag(const char *name)
 {
 	const char *text = getenv(name);
 	return text != NULL && strcmp(text, "1") == 0;
 }
 
+// Reads the DSP_* environment variables (see the top of this file)
 static void readSettings(void)
 {
 	settings.spacingM = envDouble("DSP_MIC_SPACING_M", DEFAULT_SPACING_M);
@@ -190,6 +192,8 @@ struct Pipeline {
 	double skewS;
 };
 
+// Sets up the filter, detector and estimator for this rate and channel skew.
+// Returns false (after printing why) if a config is rejected.
 static bool pipelineCreate(struct Pipeline *p, double sampleRateHz, double skewS)
 {
 	struct dsp_detector_config dcfg;
@@ -201,9 +205,9 @@ static bool pipelineCreate(struct Pipeline *p, double sampleRateHz, double skewS
 	dcfg.holdoff_ms = settings.holdoffMs;
 	dcfg.pre_ms = settings.preMs;
 	dcfg.post_ms = settings.postMs;
-	dcfg.check_clipping = settings.highpassHz <= 0.0;
+	dcfg.check_clipping = settings.highpassHz <= 0.0;   // filtered samples can't show ADC clipping
 	dcfg.normalize_channels = settings.normalize;
-	dcfg.adapt_time_s = settings.floorAdaptS > 0.0 ? settings.floorAdaptS : 0.0;   // filtered samples can't show ADC clipping
+	dcfg.adapt_time_s = settings.floorAdaptS > 0.0 ? settings.floorAdaptS : 0.0;
 
 	struct dsp_tdoa_config tcfg;
 	dsp_tdoa_default_config(&tcfg);
@@ -255,6 +259,7 @@ static void pipelineDestroy(struct Pipeline *p)
 	p->filtered = NULL;
 }
 
+// Estimates one detected window and queues the direction, or counts why not
 static void handleWindow(struct Pipeline *p, const struct dsp_detector_window *w)
 {
 	windowsSeen++;
@@ -332,6 +337,7 @@ static void processBlock(struct Pipeline *p, const uint16_t *frames, int numFram
 	atomic_fetch_add(&blocksProcessed, 1);
 }
 
+// Prints the counters since start: windows, directions, refusals by reason
 static void printSummary(void)
 {
 	fprintf(stderr, "DSP: %llu blocks, %llu windows (%llu invalid), %llu directions; refused:",
@@ -454,6 +460,8 @@ static uint16_t *loadReplay(const char *path, size_t *numFrames)
 	return frames;
 }
 
+// A recording (DSP_REPLAY) instead of the mics, looped at its real rate.
+// Returns when stopped.
 static void runReplay(void)
 {
 	size_t total = 0;
@@ -496,6 +504,7 @@ static void runReplay(void)
 	free(frames);
 }
 
+// DSP thread: runs the source until it ends, then retries until stopped
 static void *dspLoop(void *arg)
 {
 	(void)arg;

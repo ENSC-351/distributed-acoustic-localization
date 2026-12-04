@@ -1,3 +1,4 @@
+// highpass.h
 // Second-order (Butterworth, Q = 0.707) high-pass filter for a stream of
 // interleaved frames, one filter state per channel. Used before detection
 // and TDOA estimation to remove low-frequency noise and hum, which make the

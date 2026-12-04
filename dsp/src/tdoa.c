@@ -1,4 +1,5 @@
-// Two-microphone TDOA and direction estimator
+// tdoa.c
+// Two-mic TDOA and direction estimator (see dsp/tdoa.h)
 #include "dsp/tdoa.h"
 
 #include <float.h>
@@ -267,6 +268,7 @@ static bool xcorr_gcc_phat(struct dsp_tdoa_estimator *est, size_t n, double phat
     return true;
 }
 
+// Clears a result; values that only exist for OK results start as NaN
 static void reset_result(struct dsp_tdoa_result *out)
 {
     memset(out, 0, sizeof(*out));

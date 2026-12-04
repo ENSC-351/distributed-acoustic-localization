@@ -1,38 +1,26 @@
-// Streaming impact detector and window extractor (draft interface)
+// detector.h
+// Streaming impact detector (C port of Tyler's detector.py). Blocks go in as
+// they're captured; aligned two-channel windows come out for dsp_tdoa_estimate().
 //
-// C, streaming version of Tyler's context/tyler_dsp_v2/detector.py. Samples go
-// in block by block as they are captured; aligned two-channel event windows
-// come out, ready for dsp_tdoa_estimate() (see tdoa.h).
+// Rules (same as the Python version):
+//   * Trigger on BOTH channels combined: energy = moving average (smooth_ms) of
+//     (a - dcA)^2 + (b - dcB)^2, above threshold_ratio * noise floor.
+//   * The window is pre_ms before the trigger to post_ms after, at the SAME
+//     indices on both channels (skew is the estimator's job).
+//   * After a trigger: ignore holdoff_ms, then re-arm once energy falls to
+//     rearm_ratio * threshold.
+//   * Output DC is removed once: the median of each channel's pre-trigger
+//     samples (whole window if fewer than 8).
 //
-// Same rules as the Python version:
-//   * The trigger comes from BOTH channels combined: energy = causal moving
-//     average (smooth_ms) of (a - dcA)^2 + (b - dcB)^2.
-//   * The SAME sample indices are cut from both channels. Neither channel is
-//     ever shifted; channel skew is the estimator's job (dsp_tdoa_config).
-//   * Trigger when energy > threshold_ratio * noise floor. The window is
-//     pre_ms before the trigger to post_ms after it.
-//   * After a trigger, ignore holdoff_ms, then wait until energy falls to
-//     rearm_ratio * threshold or below before triggering again.
-//   * Detection uses its own DC estimate (from calibration) and never changes
-//     the output. Output samples have DC removed in one place only: the
-//     median of the window's pre-trigger samples per channel (the whole
-//     window's median if fewer than 8 pre-trigger samples).
+// Options (off by default, matching detector.py):
+//   * normalize_channels: scale each channel's power by its own noise first,
+//     so a noisy channel can't dominate the trigger.
+//   * adapt_time_s > 0: the floor, DC and noise follow the room between windows
+//     (median trackers, so short impacts barely move them).
 //
-// Optional (off by default, so the defaults match detector.py exactly):
-//   * normalize_channels: each channel's power is divided by its own noise
-//     variance before the two are summed, so a noisy channel can't dominate the
-//     trigger (and an impact clear on the quiet channel still triggers).
-//   * adapt_time_s > 0: after calibration the noise floor, each channel's DC and
-//     noise power keep following the room (about adapt_time_s to change 2x),
-//     whenever no window is being collected. Floor and noise power use median
-//     trackers, so short impacts barely move them; DC skips impact samples.
-//
-// Differences from the Python version, because the input never ends:
-//   * The noise model comes from calibration: the first calibrate_ms of
-//     input (no triggers during it), or dsp_detector_set_noise().
-//   * A discontinuity (blocks lost, or a block with disturbed timing) can't be
-//     bridged: any window that would contain it is emitted as invalid, and
-//     the energy average restarts after it.
+// Because the stream never ends: the noise model comes from the first
+// calibrate_ms (no triggers then) or dsp_detector_set_noise(), and a window that
+// would span a discontinuity (lost or disturbed blocks) comes out invalid.
 //
 // Usage on a node:
 //     struct dsp_detector_config cfg;
@@ -49,8 +37,7 @@
 //             }
 //         }
 //
-// No memory is allocated after dsp_detector_create(), so it can run on a
-// real-time thread. One detector must not be used by two threads at once.
+// No allocation after dsp_detector_create(). One thread per detector.
 #ifndef DSP_DETECTOR_H
 #define DSP_DETECTOR_H
 
