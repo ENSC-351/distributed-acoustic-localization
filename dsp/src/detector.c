@@ -49,9 +49,6 @@ struct dsp_detector {
     bool have_noise;
     struct dsp_detector_noise noise;
     double threshold;
-    double weight_a, weight_b;  // per-channel power weights (1, or 1/variance when normalizing)
-    double adapt_mu;          // floor tracker step per idle frame (0 = fixed floor)
-    double adapt_alpha;       // DC / variance follow rate per idle frame
     size_t calib_len;         // frames to collect
     size_t calib_count;
     float *calib_a, *calib_b;
@@ -114,28 +111,10 @@ static void reset_energy(struct dsp_detector *det)
     det->energy_count = 0;
 }
 
-#define MIN_VARIANCE 1e-6     // counts^2; keeps the weights finite on a dead-flat channel
-
-// Per-channel weights on the trigger energy: 1, or 1/noise power with normalize_channels
-static void update_weights(struct dsp_detector *det)
-{
-    det->weight_a = 1.0;
-    det->weight_b = 1.0;
-    if (det->cfg.normalize_channels) {
-        if (det->noise.var_a > 0.0) {
-            det->weight_a = 1.0 / (det->noise.var_a > MIN_VARIANCE ? det->noise.var_a : MIN_VARIANCE);
-        }
-        if (det->noise.var_b > 0.0) {
-            det->weight_b = 1.0 / (det->noise.var_b > MIN_VARIANCE ? det->noise.var_b : MIN_VARIANCE);
-        }
-    }
-}
-
 // Installs a noise model and arms the trigger
 static void set_noise_internal(struct dsp_detector *det, const struct dsp_detector_noise *noise)
 {
     det->noise = *noise;
-    update_weights(det);
     if (!(det->noise.floor_energy >= det->cfg.min_noise_floor)) {   // also catches NaN
         det->noise.floor_energy = det->cfg.min_noise_floor;
     }
@@ -160,33 +139,17 @@ static void finish_calibration(struct dsp_detector *det)
     }
     noise.dc_b = median(det->scratch, n);
 
-    // Each channel's typical noise power: median of the squared deviation (robust,
-    // and what the adaptive tracker follows later)
-    for (size_t i = 0; i < n; i++) {
-        double da = det->calib_a[i] - noise.dc_a;
-        det->scratch[i] = da * da;
-    }
-    noise.var_a = median(det->scratch, n);
-    for (size_t i = 0; i < n; i++) {
-        double db = det->calib_b[i] - noise.dc_b;
-        det->scratch[i] = db * db;
-    }
-    noise.var_b = median(det->scratch, n);
-    det->noise = noise;
-    update_weights(det);
-    double wa = det->weight_a, wb = det->weight_b;
-
     // Causal moving average; the first smooth-1 values have too little history
     double sum = 0.0;
     size_t valid = 0;
     for (size_t i = 0; i < n; i++) {
         double da = det->calib_a[i] - noise.dc_a;
         double db = det->calib_b[i] - noise.dc_b;
-        sum += wa * da * da + wb * db * db;
+        sum += da * da + db * db;
         if (i >= det->smooth) {
             double oa = det->calib_a[i - det->smooth] - noise.dc_a;
             double ob = det->calib_b[i - det->smooth] - noise.dc_b;
-            sum -= wa * oa * oa + wb * ob * ob;
+            sum -= oa * oa + ob * ob;
         }
         if (i + 1 >= det->smooth) {
             det->scratch[valid++] = sum / (double)det->smooth;
@@ -338,7 +301,7 @@ static void process_frame(struct dsp_detector *det, double a, double b)
     // Energy: causal moving average over `smooth` frames of the combined power
     double da = a - det->noise.dc_a;
     double db = b - det->noise.dc_b;
-    double p = det->weight_a * da * da + det->weight_b * db * db;
+    double p = da * da + db * db;
     size_t pr = (size_t)(i % det->smooth);
     if (det->energy_count == det->smooth) {
         det->power_sum -= det->power[pr];
@@ -370,40 +333,6 @@ static void process_frame(struct dsp_detector *det, double a, double b)
             det->pending[det->num_pending++] = i;
         } else {
             det->dropped++;
-        }
-    }
-
-    // Rolling noise model, updated whenever no window is being collected. Median
-    // trackers (each frame moves the estimate by a factor 1 +- mu toward the new
-    // value) so short loud impacts barely move them: a 20 ms impact shifts the
-    // floor by under 1 % with a 2 s adapt time, while a room that stays louder
-    // is followed within a few adapt times. DC follows a mean, skipping samples
-    // far outside the noise (impacts).
-    if (det->adapt_mu > 0.0 && det->num_pending == 0 && det->energy_count == det->smooth) {
-        double mu = det->adapt_mu;
-        det->noise.floor_energy *= (e > det->noise.floor_energy) ? (1.0 + mu) : (1.0 - mu);
-        if (det->noise.floor_energy < det->cfg.min_noise_floor) {
-            det->noise.floor_energy = det->cfg.min_noise_floor;
-        }
-        det->threshold = det->cfg.threshold_ratio * det->noise.floor_energy;
-        double pa = da * da, pb = db * db;
-        det->noise.var_a *= (pa > det->noise.var_a) ? (1.0 + mu) : (1.0 - mu);
-        det->noise.var_b *= (pb > det->noise.var_b) ? (1.0 + mu) : (1.0 - mu);
-        if (det->noise.var_a < MIN_VARIANCE) {
-            det->noise.var_a = MIN_VARIANCE;
-        }
-        if (det->noise.var_b < MIN_VARIANCE) {
-            det->noise.var_b = MIN_VARIANCE;
-        }
-        double al = det->adapt_alpha;
-        if (pa < 16.0 * det->noise.var_a + 1.0) {
-            det->noise.dc_a += al * da;
-        }
-        if (pb < 16.0 * det->noise.var_b + 1.0) {
-            det->noise.dc_b += al * db;
-        }
-        if (det->cfg.normalize_channels) {
-            update_weights(det);
         }
     }
 
@@ -486,7 +415,6 @@ bool dsp_detector_config_valid(const struct dsp_detector_config *cfg)
               isfinite(cfg->rearm_ratio) && cfg->rearm_ratio > 0.0 && cfg->rearm_ratio <= 1.0 &&
               isfinite(cfg->min_noise_floor) && cfg->min_noise_floor > 0.0 &&
               isfinite(cfg->calibrate_ms) && cfg->calibrate_ms >= 0.0 &&
-              isfinite(cfg->adapt_time_s) && cfg->adapt_time_s >= 0.0 && cfg->adapt_time_s <= 3600.0 &&
               (!cfg->check_clipping || (isfinite(cfg->adc_min) && isfinite(cfg->adc_max) &&
                                         cfg->adc_min < cfg->adc_max));
     if (!ok) {
@@ -550,13 +478,6 @@ struct dsp_detector *dsp_detector_create(const struct dsp_detector_config *cfg)
     }
     det->state = STATE_ARMED;
     det->period_ns = 1e9 / fs;
-    det->weight_a = 1.0;
-    det->weight_b = 1.0;
-    if (cfg->adapt_time_s > 0.0) {
-        double frames = cfg->adapt_time_s * fs;
-        det->adapt_mu = log(2.0) / frames;   // a floor that is always exceeded doubles in adapt_time_s
-        det->adapt_alpha = 1.0 / frames;
-    }
     return det;
 }
 

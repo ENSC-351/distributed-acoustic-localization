@@ -83,7 +83,7 @@ int main(int argc, char *argv[])
         return 1;
     }
     if (argc >= 6) {
-        struct dsp_detector_noise noise = {atof(argv[3]), atof(argv[4]), atof(argv[5]), 0.0, 0.0};
+        struct dsp_detector_noise noise = {atof(argv[3]), atof(argv[4]), atof(argv[5])};
         dsp_detector_set_noise(det, &noise);
     }
     size_t block = 128;

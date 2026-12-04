@@ -299,9 +299,9 @@ spacing (0.6 cm at 27 cm). This checks the code and the geometry, not the acoust
 | Table vibration | taps 21.7° vs claps 11.6° | isolate nodes from the struck surface |
 | Front/back | mirror | triangle layout (done), third mic |
 
-## 8. Robustness options (branch `madden/node-after-pr3`, not on `main`)
+## 8. Robustness options (tried, then removed)
 
-Implemented and unit tested, but **not deployed** (Joey's node was rolled back):
+Implemented and unit tested in commit `1d843eb`, then **reverted**: they weren't used in the demo.
 - **Per-channel normalisation:** each channel's energy divided by its own noise power, so a
   noisy mic can't dominate the trigger.
 - **Rolling noise floor:** median trackers follow the room (2× change in ~10 s) instead of a
@@ -309,9 +309,8 @@ Implemented and unit tested, but **not deployed** (Joey's node was rolled back):
 - **Band-pass:** an 8 kHz low-pass after the 500 Hz high-pass.
 
 Measured: **no accuracy gain** on our recordings and fewer noise windows only at low
-thresholds; on Joey's faulty node, normalisation amplified the dead channel. On this branch
-the node turns them on by default (`DSP_NORMALIZE=1`, `DSP_FLOOR_ADAPT_S=10`,
-`DSP_LOWPASS_HZ=8000`); set them to 0 to match `main`.
+thresholds; on Joey's faulty node, normalisation amplified the dead channel. The code is
+still in the history (`git show 1d843eb`) if it's needed later.
 
 ## 9. Tests and tools
 

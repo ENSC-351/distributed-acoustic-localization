@@ -100,7 +100,7 @@ Completeness: 5 = done and well tested … 1 = research only.
 | Time synchronisation (chrony, master as server) | T | 5 | config, shell | Jack | Nodes within about 1.4 µs of the master. |
 | Mic test and recording tools (live level meter, live spectrum, recorders) | T + H | 4.5 | C 65 %, Python 27 %, shell 8 % | Joey, Madden | `audio_meter`, `r5cap_stream` + matplotlib plot, guided clap / marked-angle recorders, channel check. |
 | Test and analysis tools (host unit tests, replay, 3-node simulation, angle analysis) | H | 5 | C 83 %, Python 15 %, shell 2 % | Madden | About 9,000 host test checks; synthetic and real recordings in `data/recordings/`. |
-| Detector robustness: per-channel normalisation, rolling noise floor, band-pass | T | 3 | C | Madden | Implemented and unit tested on branch `madden/node-after-pr3`; not deployed (no measurable gain on our recordings, and it amplified a faulty channel on one node). |
+| Detector robustness: per-channel normalisation, rolling noise floor, band-pass | T | 3 | C | Madden | Implemented and unit tested (`1d843eb`), then reverted; not used in the demo (no measurable gain on our recordings, and it amplified a faulty channel on one node). |
 
 `[TODO: check every author entry with the team]`
 

@@ -12,12 +12,6 @@
 //   * Output DC is removed once: the median of each channel's pre-trigger
 //     samples (whole window if fewer than 8).
 //
-// Options (off by default, matching detector.py):
-//   * normalize_channels: scale each channel's power by its own noise first,
-//     so a noisy channel can't dominate the trigger.
-//   * adapt_time_s > 0: the floor, DC and noise follow the room between windows
-//     (median trackers, so short impacts barely move them).
-//
 // Because the stream never ends: the noise model comes from the first
 // calibrate_ms (no triggers then) or dsp_detector_set_noise(), and a window that
 // would span a discontinuity (lost or disturbed blocks) comes out invalid.
@@ -81,19 +75,12 @@ struct dsp_detector_config {
 
     // Calibration from the start of the stream (ignored after set_noise)
     double calibrate_ms;     // 1000: no triggers until this much input has been seen
-
-    // Extensions (see the top of this file); defaults keep detector.py's behaviour
-    bool   normalize_channels;  // false
-    double adapt_time_s;        // 0 = fixed floor after calibration
 };
 
 // Fixed DC and noise floor of the detection energy (Tyler's NoiseModel)
 struct dsp_detector_noise {
     double dc_a, dc_b;       // median of each channel during calibration
     double floor_energy;     // median of the combined energy during calibration
-    double var_a, var_b;     // each channel's typical noise power: median of the squared
-                             //   deviation from DC (used by normalize_channels;
-                             //   0 = unknown: treated as 1, i.e. no scaling)
 };
 
 // Describes one pushed block. Times use whatever clock the caller chooses
@@ -142,7 +129,6 @@ void dsp_detector_destroy(struct dsp_detector *det);
 void dsp_detector_set_noise(struct dsp_detector *det, const struct dsp_detector_noise *noise);
 
 // True once a noise model exists; copies it to *noise if noise is non-NULL.
-// With adapt_time_s > 0 this is the current (adapted) model.
 bool dsp_detector_get_noise(const struct dsp_detector *det, struct dsp_detector_noise *noise);
 
 // Feeds num_frames frames, interleaved [f0 ch0, f0 ch1, ..., f1 ch0, ...],

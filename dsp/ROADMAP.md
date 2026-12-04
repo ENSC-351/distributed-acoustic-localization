@@ -141,16 +141,3 @@ false triggers. Extend `dsp/tools/analyze_marks.py`.
 Suggested order: 0 → 3a → 3b (with 2's onset) → 1 (clipping, band-pass) → 3e → 3c → 4.
 Ownership: 3a/3d/3e touch `dsp/tdoa.c` (agree with its author, or add as non-default
 options); detector changes past Tyler.
-
-### Done 2026-11-28 (branch `madden/node-after-pr3`)
-- Per-channel normalised trigger (`normalize_channels`, node `DSP_NORMALIZE=1`), rolling noise
-  floor with median trackers (`adapt_time_s`, node `DSP_FLOOR_ADAPT_S=10`), band-pass
-  (`dsp_highpass_set_lowpass`, node `DSP_LOWPASS_HZ=8000`). Off by default in the detector
-  library (still identical to detector.py).
-- Unit tests: a 30x noisier channel hides an impact without normalisation, not with it; a
-  room 4x louder after calibration triggers 18 times in 10 s on a fixed floor, only the real
-  impact with the rolling floor; 40 impacts never raise the floor above 1.5x; band-pass gains.
-- Recordings: Joey's noisy-ch0 claps at threshold 100: windows 15 -> 11, false 1 -> 0 with
-  normalisation; at threshold 300 all variants give the 9 claps. Angle accuracy unchanged by
-  normalisation/adaptation (trigger only); low-pass 5 kHz slightly worse (11.8 vs 11.6 deg on
-  claps), 7-8 kHz slightly better (11.2). Not yet measured on Joey's board (ch1 fault).
